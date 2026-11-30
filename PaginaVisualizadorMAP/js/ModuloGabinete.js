@@ -36,10 +36,11 @@ export class ModuloGabinete {
   // módulo mira hacia la izquierda. No se usa el nombre (L, R, B) porque el
   // esquinero tiene su "R" en la cara de atrás, no a la derecha.
   //
-  // Cada anclaje queda como { objeto, angulo }:
+  // Cada anclaje queda como { objeto, angulo, lado }:
   //   objeto: el Empty (se sigue usando para saber su posición en el mundo)
   //   angulo: hacia dónde mira, en radianes, medido en el módulo SIN girar.
   //           0 = al frente (+Z), π/2 = derecha (+X), π = atrás (-Z), -π/2 = izquierda (-X)
+  //   lado:   'L', 'R' o 'B', según el nombre del Empty
   #prepararAnchors() {
     this.mesh.updateMatrixWorld(true); // asegura que las posiciones ya incluyan el ajuste de pivote
 
@@ -56,8 +57,15 @@ export class ModuloGabinete {
         ? new THREE.Vector3(Math.sign(p.x), 0, 0)
         : new THREE.Vector3(0, 0, Math.sign(p.z));
 
-      // atan2(x, z): mismo criterio de ángulos que rotation.y y el gizmo
-      anchors.push({ objeto: hijo, angulo: Math.atan2(direccion.x, direccion.z) });
+      anchors.push({
+        objeto: hijo,
+        // atan2(x, z): mismo criterio de ángulos que rotation.y y el gizmo
+        angulo: Math.atan2(direccion.x, direccion.z),
+        // 'L', 'R' o 'B', tomado del nombre ("Snap_LEsq" → 'L'). El snap no lo usa (se guía por
+        // la cara), pero las cotas sí: L es la entrada de una fila y R la salida, también en el
+        // esquinero, donde R está en el frente y no a la derecha.
+        lado: hijo.name.charAt(5)
+      });
     });
     return anchors;
   }

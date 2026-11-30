@@ -31,6 +31,7 @@ PaginaVisualizadorMAP/      la aplicación (es lo único que copia el Dockerfile
     arrastre.js             selección, arrastre, rotación, resaltado, límites, snapping, quitar()
     gizmoRotacion.js        anillo + esfera + etiqueta de grados del módulo seleccionado
     colocacion.js           buscarLugarLibre(): dónde aparece un módulo nuevo
+    cotas.js                líneas de medida (ancho de filas unidas y del seleccionado)
     piso.js                 piso redimensionable
     camara.js               límites de zoom y paneo según el piso
   models/                   GLB exportados
@@ -62,6 +63,7 @@ La imagen guarda una copia de los archivos: tras cambiar código hay que reconst
 - **Selección y rotación:** clic selecciona; el gizmo (anillo naranja + esfera al frente) es un objeto **aparte**, no hijo del módulo, para no alterar su `Box3`. La rotación usa la diferencia de ángulos del mouse alrededor del módulo, redondeada a pasos de 5°. Clic en el vacío sin mover el mouse o Esc deseleccionan.
 - **Box3 exacto:** los chequeos usan `setFromObject(obj, true)` (vértices reales). Sin `true`, un módulo girado (sobre todo el esquinero) tiene una caja inflada y se marca en rojo de más.
 - **Eliminar:** Supr borra el seleccionado (o el que está bajo el cursor). Se liberan solo materiales: la geometría la comparten las copias del catálogo.
+- **Cotas (ancho):** cada anchor guarda también su `lado` ('L', 'R', 'B', del nombre); en las cotas L es la entrada de una fila y R la salida (en el esquinero, R está en el frente). Dos módulos están unidos si la R de uno está a < 1 cm de la L del otro y se miran de frente. La fila se recorre **a través del esquinero** y se parte en **paredes**; el esquinero pertenece a las dos y ocupa 95 cm en cada una (ej. 202.5 + 95 = 297.5 cm). Un módulo es "esquina" si su R no está opuesta a su L (genérico, sin nombrar al esquinero). Módulos normales se miden **entre `Snap_L` y `Snap_R`** (el `Box3` incluye jaladeras: el gabinete da 65 cm de fondo); esquinas, por su huella. Cotas **al frente** (decisión del usuario): la de pared, blanca, a 30 cm del frente de los módulos normales de esa pared (el esquinero no empuja la línea) y llega hasta la esquina exterior; la individual, naranja, a 12 cm (solo el seleccionado). Medidas en cm. `arrastre.js` avisa con `alCambiarEscena` y `index.html` llama a `cotas.recalcular(seleccionado)`; las etiquetas HTML se reacomodan cada frame.
 - **Lugar libre:** los módulos nuevos se colocan en una cuadrícula de 10 cm, del centro del piso hacia afuera, en la primera posición sin choque de cajas.
 - **Arrastre propio** (no `DragControls`): raycaster contra el plano `y = 0`, para que el módulo siga al cursor sin importar el ángulo de cámara. `DragControls` arrastra sobre un plano perpendicular a la cámara y se desfasaba.
 - **Módulo raíz:** un rayo golpea una malla hija (puerta, jaladera); siempre se sube por los padres hasta el mesh raíz registrado en la lista de módulos.
@@ -93,18 +95,20 @@ Sprint 1 y sprint 2 fusionados en `main`. Trazabilidad (issue → pull request):
 
 Funciona: catálogo de 9 módulos, arrastre, selección, rotación en pasos de 5°, snap con rotación (lado a lado, espalda con espalda, esquinero), eliminar, colocación en lugar libre, piso redimensionable, límites de cámara, Docker.
 
+En curso (rama `feature/ancho-total`): **cotas de ancho** probadas en el navegador (fila recta, filas giradas, selección). El **esquinero** se rehízo (2026-11-30): 95 × 95 cm, anchors en las caras del lado de la puerta (`Snap_LEsq` a la izquierda, `Snap_REsq` al frente; la fila de la salida va girada 270°); el snap ya funcionaba. Las cotas por pared con esquinero están implementadas y probadas con módulos simulados; falta que el usuario las pruebe en el navegador. Después: probar con Docker, pull request de la historia 4 del backlog y documentarlo (crear `docs/sprint-3/` si se abre un sprint nuevo).
+
 ## Pendientes
 
-1. **Ancho total** de los módulos conectados (historia 4 del backlog, prioridad alta). Es la única historia alta que queda.
-2. **Estado de carga del catálogo:** los docs prometen "Cargando..." y no existe; si un GLB falla, no aparecen botones ni mensaje.
-3. Alacena: sus `Snap_L`/`Snap_R` están a 29 cm de la espalda, no a 30 cm (se desfasa 1 cm junto a módulos de piso).
-4. Dejar de rastrear `@ Modelos/Gabinetes.blend1` y decidir si `.blend` y `@ Planos/` se quedan en GitHub (y alinear el `.gitignore`).
-5. Título de la página: sigue "Visor de cocina - punto de partida".
-6. Acceso desde la página web del negocio (WordPress, prioridad baja).
-7. Más adelante: Three.js sin CDN para funcionar sin internet; migrar a Vite y TypeScript.
-8. **Acabados** (texturas de piso y cubiertas): idea registrada, **no implementar hasta que el cliente la apruebe y la pague**. Requiere que la tapa tenga su propio material en Blender y nombres de material uniformes.
+1. **Estado de carga del catálogo:** los docs prometen "Cargando..." y no existe; si un GLB falla, no aparecen botones ni mensaje.
+2. Alacena: sus `Snap_L`/`Snap_R` están a 29 cm de la espalda, no a 30 cm (se desfasa 1 cm junto a módulos de piso).
+3. Dejar de rastrear `@ Modelos/Gabinetes.blend1` y decidir si `.blend` y `@ Planos/` se quedan en GitHub (y alinear el `.gitignore`).
+4. Título de la página: sigue "Visor de cocina - punto de partida".
+5. Acceso desde la página web del negocio (WordPress, prioridad baja).
+6. Más adelante: Three.js sin CDN para funcionar sin internet; migrar a Vite y TypeScript.
+7. **Acabados** (texturas de piso y cubiertas): idea registrada, **no implementar hasta que el cliente la apruebe y la pague**. Requiere que la tapa tenga su propio material en Blender y nombres de material uniformes.
 
 ## Decisiones abiertas
 
 - Qué hacer al soltar un módulo fuera del piso: hoy se queda en rojo donde se soltó; la alternativa es regresarlo a su última posición válida.
 - La búsqueda de lugar libre usa cajas alineadas a los ejes: no aprovecha el hueco de la "L" del esquinero.
+- Cotas: las líneas de WebGL miden siempre 1 px; si se ven delgadas, cambiar a rectángulos planos.
