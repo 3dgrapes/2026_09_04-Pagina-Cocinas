@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 
 // Cotas: líneas de medida en el piso, frente a los módulos, como en un plano.
-//   - Cota de grupo (blanca): ancho total de cada fila de 2 o más módulos unidos lado a lado.
+//   - Cota de pared (blanca): largo de cada tramo recto de módulos unidos. Si la fila da
+//     vuelta con un esquinero, hay una cota por pared y cada una llega hasta la esquina exterior.
 //   - Cota individual (naranja): ancho del módulo seleccionado.
-// El ancho se mide entre los anclajes Snap_L y Snap_R, que están en las caras donde se unen
-// los módulos. Así no cuentan jaladeras ni puertas que sobresalen.
+//
+// Cómo se mide:
+//   - Módulos normales: entre sus anclajes Snap_L y Snap_R (las caras donde se unen),
+//     así no cuentan jaladeras ni puertas que sobresalen.
+//   - Esquinero: por su huella (95 × 95 cm). Ocupa su medida completa en cada una de las dos paredes.
 
 const MARGEN_INDIVIDUAL = 0.12; // distancia (m) entre el frente del módulo y su cota
-const MARGEN_GRUPO = 0.30;      // la del grupo va más lejos para que no se encimen
+const MARGEN_GRUPO = 0.30;      // la de pared va más lejos para que no se encimen
 const REMATE = 0.05;            // medio largo de las rayitas en las puntas de la cota
 const ALTURA = 0.01;            // un poco sobre el piso para que no parpadee con él
 const TOLERANCIA_UNION = 0.01;  // m: anclajes a menos de esto cuentan como unidos
@@ -16,25 +20,47 @@ const TOLERANCIA_ANGULO = 0.01; // rad: margen para comparar ángulos (errores d
 const COLOR_GRUPO = 0xffffff;
 const COLOR_INDIVIDUAL = 0xffaa00; // el mismo naranja del gizmo: "esto es del seleccionado"
 
-// Ángulos de las caras laterales (mismo criterio que en ModuloGabinete)
-const IZQUIERDA = -Math.PI / 2;
-const DERECHA = Math.PI / 2;
-
 // Diferencia entre dos ángulos por el camino corto (entre -π y π)
 function diferenciaAngulo(a, b) {
   const d = a - b;
   return Math.atan2(Math.sin(d), Math.cos(d));
 }
 
-// El anclaje de un módulo que mira hacia cierto lado, o undefined si no tiene
-function anclajeDeLado(modulo, angulo) {
-  return modulo.anchors.find((a) => Math.abs(diferenciaAngulo(a.angulo, angulo)) < TOLERANCIA_ANGULO);
+// El anclaje 'L' (entrada) o 'R' (salida) de un módulo, o undefined si no tiene
+function anclaje(modulo, lado) {
+  return modulo.anchors.find((a) => a.lado === lado);
 }
 
-// Solo se miden módulos con anclaje a la izquierda Y a la derecha.
-// El esquinero (izquierda + atrás) queda fuera sin necesidad de nombrarlo.
+// Solo se miden módulos con entrada y salida. Hoy son todos menos los que no tienen anclajes.
 function esMedible(modulo) {
-  return anclajeDeLado(modulo, IZQUIERDA) && anclajeDeLado(modulo, DERECHA);
+  return anclaje(modulo, 'L') && anclaje(modulo, 'R');
+}
+
+// Un módulo es esquina si su salida no está en la cara opuesta a su entrada.
+// Normal: L mira a la izquierda (-90°) y R a la derecha (+90°): opuestos.
+// Esquinero: L mira a la izquierda (-90°) y R al frente (0°): la fila da vuelta.
+function esEsquina(modulo) {
+  const giro = diferenciaAngulo(anclaje(modulo, 'R').angulo, anclaje(modulo, 'L').angulo + Math.PI);
+  return Math.abs(giro) > TOLERANCIA_ANGULO;
+}
+
+// Ejes propios de algo girado "giro" radianes: hacia su derecha (+X local) y su frente (+Z local)
+function ejes(giro) {
+  return {
+    derecha: new THREE.Vector3(Math.cos(giro), 0, -Math.sin(giro)),
+    frente: new THREE.Vector3(Math.sin(giro), 0, Math.cos(giro))
+  };
+}
+
+// Las 4 esquinas de la huella de un módulo, en coordenadas del mundo
+function esquinasHuella(modulo) {
+  const { derecha, frente } = ejes(modulo.mesh.rotation.y);
+  const mx = modulo.dimensiones.x / 2;
+  const mz = modulo.dimensiones.z / 2;
+  return [[-mx, -mz], [mx, -mz], [mx, mz], [-mx, mz]].map(([x, z]) =>
+    modulo.mesh.position.clone()
+      .add(derecha.clone().multiplyScalar(x))
+      .add(frente.clone().multiplyScalar(z)));
 }
 
 // Las medidas se muestran en cm, como en los planos: 0.425 m → "42.5 cm"
@@ -54,39 +80,44 @@ export function crearCotas({ scene, camera, renderer, modulos }) {
   const posB = new THREE.Vector3();
   const enPantalla = new THREE.Vector3();
 
-  // ¿El lado derecho de "a" está pegado al lado izquierdo de "b"?
+  // ¿La salida (R) de "a" está pegada a la entrada (L) de "b"?
   function estanUnidos(a, b) {
-    anclajeDeLado(a, DERECHA).objeto.getWorldPosition(posA);
-    anclajeDeLado(b, IZQUIERDA).objeto.getWorldPosition(posB);
+    const salida = anclaje(a, 'R');
+    const entrada = anclaje(b, 'L');
+    salida.objeto.getWorldPosition(posA);
+    entrada.objeto.getWorldPosition(posB);
     if (posA.distanceTo(posB) > TOLERANCIA_UNION) return false;
 
-    // Además deben tener el mismo giro (si no, solo se tocan en un punto)
-    return Math.abs(diferenciaAngulo(a.mesh.rotation.y, b.mesh.rotation.y)) < TOLERANCIA_ANGULO;
+    // Además deben mirarse de frente (ángulos opuestos), como los deja el snap.
+    // Así no cuenta si solo coinciden en un punto por casualidad.
+    const anguloSalida = a.anguloEnMundo(salida);
+    const anguloEntrada = b.anguloEnMundo(entrada);
+    return Math.abs(diferenciaAngulo(anguloSalida, anguloEntrada + Math.PI)) < TOLERANCIA_ANGULO;
   }
 
-  // Arma las filas: cadenas de módulos unidos de izquierda a derecha
+  // Arma las filas: cadenas de módulos unidos de entrada a salida (pueden dar vuelta en esquinas)
   function armarFilas(medibles) {
-    const vecinoDerecho = new Map(); // módulo → el que tiene pegado a su derecha
-    const tieneVecinoIzquierdo = new Set();
+    const siguiente = new Map(); // módulo → el que está pegado a su salida
+    const tieneAnterior = new Set();
 
     for (const a of medibles) {
       for (const b of medibles) {
         if (a !== b && estanUnidos(a, b)) {
-          vecinoDerecho.set(a, b);
-          tieneVecinoIzquierdo.add(b);
+          siguiente.set(a, b);
+          tieneAnterior.add(b);
         }
       }
     }
 
-    // Cada fila empieza en un módulo sin nadie a su izquierda y avanza hacia la derecha
+    // Cada fila empieza en un módulo sin nadie en su entrada y avanza hacia las salidas
     const filas = [];
     for (const inicio of medibles) {
-      if (tieneVecinoIzquierdo.has(inicio)) continue;
+      if (tieneAnterior.has(inicio)) continue;
       const fila = [inicio];
       let actual = inicio;
       // El límite de largo es solo un seguro contra ciclos (no deberían existir)
-      while (vecinoDerecho.has(actual) && fila.length <= medibles.length) {
-        actual = vecinoDerecho.get(actual);
+      while (siguiente.has(actual) && fila.length <= medibles.length) {
+        actual = siguiente.get(actual);
         fila.push(actual);
       }
       filas.push(fila);
@@ -94,22 +125,54 @@ export function crearCotas({ scene, camera, renderer, modulos }) {
     return filas;
   }
 
-  // Dibuja una cota frente a una fila (o frente a un solo módulo)
-  function dibujarCota(fila, margen, estilo) {
-    // Ejes propios de la fila: hacia su derecha (+X del módulo) y hacia su frente (+Z del módulo)
-    const giro = fila[0].mesh.rotation.y;
-    const derecha = new THREE.Vector3(Math.cos(giro), 0, -Math.sin(giro));
-    const frente = new THREE.Vector3(Math.sin(giro), 0, Math.cos(giro));
+  // Parte una fila en paredes (tramos rectos). La esquina pertenece a las dos paredes que une.
+  // Ejemplo: [A, B, Esquinero, C, D] → [A, B, Esquinero] y [Esquinero, C, D]
+  function partirEnParedes(fila) {
+    const paredes = [];
+    let actual = [];
+    fila.forEach((modulo, i) => {
+      actual.push(modulo);
+      if (esEsquina(modulo) && i < fila.length - 1) {
+        paredes.push(actual);
+        actual = [modulo]; // la esquina también empieza la siguiente pared
+      }
+    });
+    paredes.push(actual);
+    return paredes;
+  }
+
+  // Dibuja una cota frente a un tramo recto de módulos (o frente a un solo módulo)
+  function dibujarCota(tramo, margen, estilo) {
+    // La dirección del tramo la marca un módulo normal (el esquinero está girado respecto a una
+    // de sus dos paredes). Si el tramo es solo un esquinero, se usa el esquinero.
+    const normales = tramo.filter((m) => !esEsquina(m));
+    const referencia = normales[0] ?? tramo[0];
+    const { derecha, frente } = ejes(referencia.mesh.rotation.y);
 
     // Cualquier punto del piso = s·derecha + t·frente. Con dot() se obtienen s y t de un punto.
-    // s: dónde empieza y termina la fila (anclaje izquierdo del primero, derecho del último)
-    const s0 = anclajeDeLado(fila[0], IZQUIERDA).objeto.getWorldPosition(posA).dot(derecha);
-    const s1 = anclajeDeLado(fila.at(-1), DERECHA).objeto.getWorldPosition(posB).dot(derecha);
+    // s: el tramo va del punto más a la izquierda al más a la derecha.
+    //    Normales: sus anclajes L y R. Esquinas: las esquinas de su huella.
+    let s0 = Infinity;
+    let s1 = -Infinity;
+    for (const m of tramo) {
+      const puntos = esEsquina(m)
+        ? esquinasHuella(m)
+        : [anclaje(m, 'L').objeto.getWorldPosition(new THREE.Vector3()),
+           anclaje(m, 'R').objeto.getWorldPosition(new THREE.Vector3())];
+      for (const p of puntos) {
+        const s = p.dot(derecha);
+        s0 = Math.min(s0, s);
+        s1 = Math.max(s1, s);
+      }
+    }
 
-    // t: la cara más adelantada de la fila (con jaladeras) más el margen.
-    // El pivote está en el centro de la huella, así que el frente está a medio fondo.
+    // t: frente a la cara más adelantada (con jaladeras) de los módulos normales, más el margen.
+    // El esquinero no cuenta: su otro brazo sale hacia el frente de esta pared y empujaría la cota
+    // hasta la otra pared. Si el tramo es solo un esquinero, se usa su huella.
     let t = -Infinity;
-    for (const m of fila) t = Math.max(t, m.mesh.position.dot(frente) + m.dimensiones.z / 2);
+    for (const m of normales.length ? normales : tramo) {
+      for (const p of esquinasHuella(m)) t = Math.max(t, p.dot(frente));
+    }
     t += margen;
 
     const punto = (s, tt) => derecha.clone().multiplyScalar(s)
@@ -155,7 +218,12 @@ export function crearCotas({ scene, camera, renderer, modulos }) {
     const medibles = modulos.map((m) => m.userData.modulo).filter(esMedible);
 
     for (const fila of armarFilas(medibles)) {
-      if (fila.length >= 2) dibujarCota(fila, MARGEN_GRUPO, 'grupo'); // un módulo solo no es "grupo"
+      for (const pared of partirEnParedes(fila)) {
+        // Un módulo solo no es "grupo", y una pared hecha solo de esquinas no tiene qué medir
+        if (pared.length >= 2 && pared.some((m) => !esEsquina(m))) {
+          dibujarCota(pared, MARGEN_GRUPO, 'grupo');
+        }
+      }
     }
 
     const sel = seleccionado?.userData.modulo; // ?. por si no hay nada seleccionado
