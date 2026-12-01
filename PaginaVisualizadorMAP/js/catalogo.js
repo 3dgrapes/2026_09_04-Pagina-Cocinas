@@ -1,18 +1,24 @@
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
 // Aquí se define toda la información de los módulos presentes. Si vas a poner módulos nuevos, solo agrega una nueva entrada que siga el formato de los demás módulos:
-// {tipo, nombre, archivo}
+// {tipo, nombre, archivo, precio}
+// precio: en pesos mexicanos, sin signo ni comas (ej. 4500). El formato "$4,500.00" se pone al mostrarlo.
+// ⚠ PRECIOS DE EJEMPLO: reemplazar por los precios reales del negocio.
 export const DEFINICIONES = [
-    {tipo: 'alacena', nombre: 'Alacena', archivo: 'models/Alacena.glb'},
-    {tipo: 'cajonPuertas', nombre: 'Gabinete de cajón y puertas', archivo: 'models/CajoneraCajonPuertas.glb'},
-    {tipo: 'cajoneraChica', nombre: 'Cajonera Chica', archivo: 'models/CajoneraChica.glb'},
-    {tipo: 'cajoneraGrande', nombre: 'Cajonera Grande', archivo: 'models/CajoneraGrande.glb'},
-    {tipo: 'especiero', nombre: 'Especiero', archivo: 'models/Especiero.glb'},
-    {tipo: 'esquinero', nombre: 'Esquinero', archivo: 'models/Esquinero.glb'},
-    {tipo: 'puertas', nombre: 'Gabinete de Puertas', archivo: 'models/GabinetePuertas.glb'},
-    {tipo: 'isla', nombre: 'Isla', archivo: 'models/Isla.glb'},
-    {tipo: 'sink', nombre: 'Sink', archivo: 'models/Sink.glb'}
+    {tipo: 'alacena', nombre: 'Alacena', archivo: 'models/Alacena.glb', precio: 3500},
+    {tipo: 'cajonPuertas', nombre: 'Gabinete de cajón y puertas', archivo: 'models/CajoneraCajonPuertas.glb', precio: 5200},
+    {tipo: 'cajoneraChica', nombre: 'Cajonera Chica', archivo: 'models/CajoneraChica.glb', precio: 4100},
+    {tipo: 'cajoneraGrande', nombre: 'Cajonera Grande', archivo: 'models/CajoneraGrande.glb', precio: 5800},
+    {tipo: 'especiero', nombre: 'Especiero', archivo: 'models/Especiero.glb', precio: 2900},
+    {tipo: 'esquinero', nombre: 'Esquinero', archivo: 'models/Esquinero.glb', precio: 6500},
+    {tipo: 'puertas', nombre: 'Gabinete de Puertas', archivo: 'models/GabinetePuertas.glb', precio: 4500},
+    {tipo: 'isla', nombre: 'Isla', archivo: 'models/Isla.glb', precio: 9800},
+    {tipo: 'sink', nombre: 'Sink', archivo: 'models/Sink.glb', precio: 5500}
 ]
+
+// Formato de dinero: 12500 → "$12,500.00". Intl.NumberFormat es del navegador: ya sabe
+// poner comas, decimales y el signo según el país ('es-MX') y la moneda ('MXN').
+export const formatoPrecio = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
 
 const modelos = new Map(); // Para guardar relaciones entre tipos y los modelos en escena
 
