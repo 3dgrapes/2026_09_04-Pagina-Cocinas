@@ -202,8 +202,7 @@ export function crearCotas({ scene, camera, renderer, modulos }) {
   function obtenerEtiqueta(i) {
     if (!etiquetas[i]) {
       const div = document.createElement('div');
-      div.style.cssText = 'position:absolute; z-index:10; pointer-events:none;' +
-        'transform:translate(-50%, -50%); padding:1px 6px; border-radius:4px; font:12px sans-serif;';
+      div.className = 'etiqueta-cota'; // aspecto en css/estilos.css
       document.body.appendChild(div);
       etiquetas[i] = div;
     }
@@ -234,8 +233,8 @@ export function crearCotas({ scene, camera, renderer, modulos }) {
     cotas.forEach((c, i) => {
       const div = obtenerEtiqueta(i);
       div.textContent = c.texto;
-      div.style.background = c.estilo === 'grupo' ? 'rgba(0,0,0,0.65)' : 'rgba(255,170,0,0.9)';
-      div.style.color = c.estilo === 'grupo' ? '#fff' : '#000';
+      // Clase base + 'cota-grupo' o 'cota-individual' (colores en css/estilos.css)
+      div.className = `etiqueta-cota cota-${c.estilo}`;
     });
   }
 

@@ -3,27 +3,25 @@
 <head>
   <meta charset="UTF-8">
   <title>Visor de cocina - punto de partida</title>
-  <style>
-    body { margin: 0; overflow: hidden; background: #222; }
-    canvas { display: block; }
-  </style>
+  <!-- Todos los estilos están en css/estilos.css -->
+  <link rel="stylesheet" href="css/estilos.css">
 </head>
 <body>
- 
-  
-  <div id="panelCatalogo" style="position:absolute; top:20px; left:20px; z-index:10; display:flex; flex-direction:column; gap:6px;"></div>
-  <div id="aviso" style="display:none; position:absolute; top:20px; right:20px; z-index:10; background:#b00020; color:#fff; padding:8px 12px; border-radius:6px; font-family:sans-serif;"></div>
 
-  <div style="position:absolute; bottom:20px; left:20px; z-index:10; color:#fff; font-family:sans-serif;">
-    Ancho (m) <input id="inputAncho" type="number" min="1" step="0.5" value="10" style="width:60px">
-    Fondo (m) <input id="inputFondo" type="number" min="1" step="0.5" value="10" style="width:60px">
-    <div style="margin-top:6px; font-size:13px; opacity:0.7;">Clic: seleccionar · Esfera naranja: rotar · Supr: eliminar · Esc: quitar selección</div>
+  <!-- Los id los usa JavaScript para encontrar cada elemento: si se cambian aquí, hay que cambiarlos en el script -->
+  <div id="panelCatalogo" class="panel-catalogo"></div>
+  <div id="aviso" class="aviso"></div>
+
+  <div class="panel-piso">
+    Ancho (m) <input id="inputAncho" type="number" min="1" step="0.5" value="10">
+    Fondo (m) <input id="inputFondo" type="number" min="1" step="0.5" value="10">
+    <div class="ayuda">Clic: seleccionar · Esfera naranja: rotar · Supr: eliminar · Esc: quitar selección</div>
   </div>
 
   <!-- Presupuesto: <details> se pliega y despliega al hacer clic en <summary>, sin JavaScript -->
-  <details open style="position:absolute; bottom:20px; right:20px; z-index:10; min-width:280px; background:rgba(0,0,0,0.7); color:#fff; padding:8px 12px; border-radius:6px; font:13px sans-serif;">
-    <summary style="cursor:pointer; font-weight:bold;">Presupuesto</summary>
-    <div id="panelPresupuesto" style="margin-top:6px;"></div>
+  <details open class="panel-presupuesto">
+    <summary>Presupuesto</summary>
+    <div id="panelPresupuesto"></div>
   </details>
 
   <!--

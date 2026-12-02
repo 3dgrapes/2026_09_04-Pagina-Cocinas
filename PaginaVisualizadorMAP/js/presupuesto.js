@@ -28,23 +28,24 @@ export function crearPresupuesto({ modulos, contenedor }) {
       filas += `
         <tr>
           <td>${def.nombre}</td>
-          <td style="text-align:center">${cantidad}</td>
-          <td style="text-align:right">${formatoPrecio.format(subtotal)}</td>
+          <td class="centro">${cantidad}</td>
+          <td class="der">${formatoPrecio.format(subtotal)}</td>
         </tr>`;
     }
 
-    // 3. Armar el HTML (si no hay módulos, un mensaje en lugar de la tabla vacía)
+    // 3. Armar el HTML (si no hay módulos, un mensaje en lugar de la tabla vacía).
+    //    El aspecto de cada clase está en css/estilos.css
     const html = filas
-      ? `<table style="border-collapse:collapse; width:100%">
-           <tr style="opacity:0.7"><th style="text-align:left">Módulo</th><th>Cant.</th><th style="text-align:right">Subtotal</th></tr>
+      ? `<table class="tabla-presupuesto">
+           <tr><th class="izq">Módulo</th><th class="centro">Cant.</th><th class="der">Subtotal</th></tr>
            ${filas}
-           <tr style="border-top:1px solid #fff8; font-weight:bold">
+           <tr class="total">
              <td>Total</td>
-             <td style="text-align:center">${modulos.length}</td>
-             <td style="text-align:right">${formatoPrecio.format(total)}</td>
+             <td class="centro">${modulos.length}</td>
+             <td class="der">${formatoPrecio.format(total)}</td>
            </tr>
          </table>`
-      : '<div style="opacity:0.7">Agrega módulos para ver el presupuesto.</div>';
+      : '<div class="presupuesto-vacio">Agrega módulos para ver el presupuesto.</div>';
 
     // Durante un arrastre esto se llama muchas veces por segundo; solo se toca la página
     // cuando el contenido realmente cambia

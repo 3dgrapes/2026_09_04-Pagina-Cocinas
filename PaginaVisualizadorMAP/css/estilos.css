@@ -1,0 +1,152 @@
+/* Estilos de la interfaz del visualizador.
+   Aquí va solo lo fijo (colores, tamaños, posición de los paneles).
+   Lo que cambia en cada frame (posición de etiquetas, mostrar/ocultar) lo hace JavaScript. */
+
+/* Colores en un solo lugar: para cambiar el tema, se cambian aquí */
+:root {
+  --fondo-panel: rgba(0, 0, 0, 0.7);
+  --fondo-etiqueta: rgba(0, 0, 0, 0.65);
+  --texto: #fff;
+  --naranja: rgba(255, 170, 0, 0.9);   /* mismo naranja del gizmo y de la cota individual */
+  --rojo-aviso: #b00020;               /* rojo solo para "fuera del piso" */
+  --fuente: sans-serif;
+}
+
+/* Página ------------------------------------------------------------------------- */
+body {
+  margin: 0;
+  overflow: hidden;   /* el canvas ocupa toda la pantalla: sin barras de scroll */
+  background: #222;
+}
+
+canvas {
+  display: block;     /* sin esto queda un hueco de unos px debajo del canvas */
+}
+
+/* Paneles flotantes sobre el canvas ------------------------------------------------ */
+/* Todos van con position:absolute y z-index para quedar encima del 3D */
+
+.panel-catalogo {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Aviso de módulos fuera del piso. Empieza oculto; JS lo muestra con style.display */
+.aviso {
+  display: none;
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 10;
+  background: var(--rojo-aviso);
+  color: var(--texto);
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-family: var(--fuente);
+}
+
+.panel-piso {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  z-index: 10;
+  color: var(--texto);
+  font-family: var(--fuente);
+}
+
+.panel-piso input {
+  width: 60px;
+}
+
+.ayuda {
+  margin-top: 6px;
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+/* Presupuesto -------------------------------------------------------------------- */
+.panel-presupuesto {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  z-index: 10;
+  min-width: 280px;
+  background: var(--fondo-panel);
+  color: var(--texto);
+  padding: 8px 12px;
+  border-radius: 6px;
+  font: 13px var(--fuente);
+}
+
+.panel-presupuesto summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+
+#panelPresupuesto {
+  margin-top: 6px;
+}
+
+.tabla-presupuesto {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.tabla-presupuesto th {
+  opacity: 0.7;
+}
+
+.tabla-presupuesto .izq { text-align: left; }
+.tabla-presupuesto .centro { text-align: center; }
+.tabla-presupuesto .der { text-align: right; }
+
+.tabla-presupuesto .total {
+  border-top: 1px solid #fff8;
+  font-weight: bold;
+}
+
+.presupuesto-vacio {
+  opacity: 0.7;
+}
+
+/* Etiquetas sobre el 3D (las crea JavaScript) ---------------------------------------- */
+/* pointer-events:none: el mouse las "atraviesa" y no estorban al arrastre */
+
+.etiqueta-gizmo {
+  display: none;
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  transform: translate(-50%, -160%);   /* centrada y un poco arriba de la esfera */
+  background: var(--fondo-etiqueta);
+  color: var(--texto);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font: 13px var(--fuente);
+}
+
+.etiqueta-cota {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  transform: translate(-50%, -50%);    /* centrada sobre la línea */
+  padding: 1px 6px;
+  border-radius: 4px;
+  font: 12px var(--fuente);
+}
+
+/* El estilo de la cota viene de cotas.js: 'grupo' o 'individual' */
+.cota-grupo {
+  background: var(--fondo-etiqueta);
+  color: var(--texto);
+}
+
+.cota-individual {
+  background: var(--naranja);
+  color: #000;
+}
