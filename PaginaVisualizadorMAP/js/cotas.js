@@ -52,17 +52,6 @@ function ejes(giro) {
   };
 }
 
-// Las 4 esquinas de la huella de un módulo, en coordenadas del mundo
-function esquinasHuella(modulo) {
-  const { derecha, frente } = ejes(modulo.mesh.rotation.y);
-  const mx = modulo.dimensiones.x / 2;
-  const mz = modulo.dimensiones.z / 2;
-  return [[-mx, -mz], [mx, -mz], [mx, mz], [-mx, mz]].map(([x, z]) =>
-    modulo.mesh.position.clone()
-      .add(derecha.clone().multiplyScalar(x))
-      .add(frente.clone().multiplyScalar(z)));
-}
-
 // Las medidas se muestran en cm, como en los planos: 0.425 m → "42.5 cm"
 function formatear(metros) {
   return `${Number((metros * 100).toFixed(1))} cm`;
@@ -156,7 +145,7 @@ export function crearCotas({ scene, camera, renderer, modulos }) {
     let s1 = -Infinity;
     for (const m of tramo) {
       const puntos = esEsquina(m)
-        ? esquinasHuella(m)
+        ? m.esquinasHuella()
         : [anclaje(m, 'L').objeto.getWorldPosition(new THREE.Vector3()),
            anclaje(m, 'R').objeto.getWorldPosition(new THREE.Vector3())];
       for (const p of puntos) {
@@ -171,7 +160,7 @@ export function crearCotas({ scene, camera, renderer, modulos }) {
     // hasta la otra pared. Si el tramo es solo un esquinero, se usa su huella.
     let t = -Infinity;
     for (const m of normales.length ? normales : tramo) {
-      for (const p of esquinasHuella(m)) t = Math.max(t, p.dot(frente));
+      for (const p of m.esquinasHuella()) t = Math.max(t, p.dot(frente));
     }
     t += margen;
 

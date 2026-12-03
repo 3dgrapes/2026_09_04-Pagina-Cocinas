@@ -24,6 +24,20 @@
 
   <div class="panel panel-piso card shadow">
     <div class="card-body p-2">
+      <!-- Renglón 1: forma del piso y paredes. Las opciones del select las llena el script desde PLANTILLAS -->
+      <div class="d-flex gap-2 align-items-center mb-2">
+        <select id="selectPlantilla" class="form-select form-select-sm w-auto"></select>
+        <div class="form-check form-switch mb-0">
+          <input id="checkParedes" class="form-check-input" type="checkbox">
+          <label class="form-check-label" for="checkParedes">Paredes</label>
+        </div>
+        <div class="input-group input-group-sm w-auto">
+          <span class="input-group-text">Altura</span>
+          <input id="inputAltura" class="form-control" type="number" min="0.5" step="0.1" value="2.4" disabled>
+          <span class="input-group-text">m</span>
+        </div>
+      </div>
+      <!-- Renglón 2: medidas -->
       <div class="d-flex gap-2">
         <div class="input-group input-group-sm">
           <span class="input-group-text">Ancho</span>
@@ -33,6 +47,12 @@
         <div class="input-group input-group-sm">
           <span class="input-group-text">Fondo</span>
           <input id="inputFondo" class="form-control" type="number" min="1" step="0.5" value="10">
+          <span class="input-group-text">m</span>
+        </div>
+        <!-- Solo para la L y la U; el script lo oculta con el rectángulo (clase d-none de Bootstrap) -->
+        <div id="grupoBrazo" class="input-group input-group-sm d-none">
+          <span class="input-group-text">Brazo</span>
+          <input id="inputBrazo" class="form-control" type="number" min="0.5" step="0.5" value="3">
           <span class="input-group-text">m</span>
         </div>
       </div>
@@ -83,7 +103,7 @@
     import { DEFINICIONES, precargarCatalogo, formatoPrecio } from './js/catalogo.js';
     import { ModuloGabinete } from './js/ModuloGabinete.js';
     import { crearArrastre } from './js/arrastre.js';
-    import { crearPiso } from './js/piso.js';
+    import { crearPiso, PLANTILLAS } from './js/piso.js';
     import { limitarCamara } from './js/camara.js';
     import { buscarLugarLibre } from './js/colocacion.js';
     import { crearGizmoRotacion } from './js/gizmoRotacion.js';
@@ -127,8 +147,10 @@
     // DE AQUI HACIA ARRIBA NO SE TOCA NADA ###################################################################################################################################################
 
 
-    // Piso
-    const piso = crearPiso(scene, 10, 10);
+    // Piso: se configura aquí con los mismos valores que traen los campos del panel,
+    // porque la cámara y el arrastre necesitan que ya tenga forma
+    const piso = crearPiso(scene);
+    piso.configurar({ plantilla: 'rectangulo', ancho: 10, fondo: 10, brazo: 3 });
 
     const ModulosEnEscena = [];
     
@@ -188,7 +210,8 @@
 
     // Eliminar módulos ----------------------------------------------------------------
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT') return; // en los campos del piso, Supr borra texto, no módulos
+      // En los campos del piso, Supr borra texto, no módulos
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
 
       if (e.key === 'Escape') arrastre.deseleccionar();
 
@@ -242,19 +265,49 @@
     }
 
     // Piso ------------------------------------------------------------------------------
+    const selectPlantilla = document.getElementById('selectPlantilla');
     const inputAncho = document.getElementById('inputAncho');
     const inputFondo = document.getElementById('inputFondo');
+    const inputBrazo = document.getElementById('inputBrazo');
+    const grupoBrazo = document.getElementById('grupoBrazo');
+    const checkParedes = document.getElementById('checkParedes');
+    const inputAltura = document.getElementById('inputAltura');
+
+    // Una opción por plantilla, igual que los botones del catálogo
+    for (const p of PLANTILLAS) selectPlantilla.add(new Option(p.nombre, p.tipo));
 
     function cambiarPiso() {
+      const plantilla = PLANTILLAS.find((p) => p.tipo === selectPlantilla.value);
+      // toggle(clase, condición): pone la clase si la condición es true y la quita si es false
+      grupoBrazo.classList.toggle('d-none', !plantilla.usaBrazo);
+
       const ancho = parseFloat(inputAncho.value);
       const fondo = parseFloat(inputFondo.value);
       if (!(ancho >= 1 && fondo >= 1)) return;
-      piso.redimensionar(ancho, fondo);
+
+      const ok = piso.configurar({
+        plantilla: plantilla.tipo, ancho, fondo, brazo: parseFloat(inputBrazo.value)
+      });
+      if (!ok) {
+        mostrarMensaje('El brazo debe ser más angosto que el piso (en la U caben dos brazos a lo ancho).');
+        return;
+      }
       limites.actualizar();
       arrastre.revisarTodos(); // algún módulo pudo quedar fuera
     }
+    selectPlantilla.addEventListener('change', cambiarPiso);
     inputAncho.addEventListener('change', cambiarPiso);
     inputFondo.addEventListener('change', cambiarPiso);
+    inputBrazo.addEventListener('change', cambiarPiso);
+
+    // Paredes: el interruptor las muestra u oculta; la altura solo se puede editar si están activas
+    checkParedes.addEventListener('change', () => {
+      piso.mostrarParedes(checkParedes.checked);
+      inputAltura.disabled = !checkParedes.checked;
+    });
+    inputAltura.addEventListener('change', () => {
+      piso.cambiarAlturaParedes(parseFloat(inputAltura.value));
+    });
 
   </script>
 
