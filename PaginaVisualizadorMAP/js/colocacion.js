@@ -17,11 +17,20 @@ export function buscarLugarLibre({ modulo, modulos, piso }) {
   // precise = true para que un módulo girado no "aparte" más espacio del que ocupa.
   const ocupadas = modulos.map((m) => new THREE.Box3().setFromObject(m, true));
 
-  // 1. Todas las posiciones de prueba donde el módulo queda completo dentro del piso
+  // 1. Todas las posiciones de prueba donde el módulo queda completo dentro del piso.
+  //    Se recorre la caja que encierra al piso, pero en una L o una U esa caja incluye el hueco,
+  //    así que cada posición se confirma contra el contorno real con contieneHuella()
   const candidatos = [];
   for (let z = limites.min.z + mitadZ; z <= limites.max.z - mitadZ; z += PASO) {
     for (let x = limites.min.x + mitadX; x <= limites.max.x - mitadX; x += PASO) {
-      candidatos.push(new THREE.Vector3(x, 0, z));
+      // Huella del módulo sin girar en (x, z), en el mismo orden que esquinasHuella()
+      const hx = mitadX - HOLGURA;
+      const hz = mitadZ - HOLGURA;
+      const huella = [
+        new THREE.Vector3(x - hx, 0, z - hz), new THREE.Vector3(x + hx, 0, z - hz),
+        new THREE.Vector3(x + hx, 0, z + hz), new THREE.Vector3(x - hx, 0, z + hz)
+      ];
+      if (piso.contieneHuella(huella)) candidatos.push(new THREE.Vector3(x, 0, z));
     }
   }
 

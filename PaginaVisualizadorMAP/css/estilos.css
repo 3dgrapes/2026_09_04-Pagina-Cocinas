@@ -41,7 +41,7 @@ canvas {
 
 /* Si el catálogo crece, la lista hace scroll en lugar de tapar el panel del piso */
 #panelCatalogo {
-  max-height: calc(100vh - 220px);
+  max-height: calc(100vh - 260px);   /* deja libre el panel del piso, que está abajo */
   overflow-y: auto;
 }
 
@@ -61,7 +61,8 @@ canvas {
   left: 20px;
 }
 
-.panel-piso input {
+/* Solo los campos numéricos: el interruptor de paredes también es un <input> */
+.panel-piso input[type="number"] {
   width: 70px;
 }
 

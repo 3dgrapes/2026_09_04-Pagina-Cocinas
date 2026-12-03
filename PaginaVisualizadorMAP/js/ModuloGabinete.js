@@ -83,5 +83,20 @@ export class ModuloGabinete {
   anguloEnMundo(anchor) {
     return anchor.angulo + this.mesh.rotation.y;
   }
+
+  // Las 4 esquinas de la huella (el rectángulo que ocupa en el piso), en coordenadas del mundo,
+  // ya giradas. "margen" la encoge por cada lado; sirve para que un módulo pegado justo al
+  // borde del piso no cuente como "fuera" por un error de redondeo.
+  esquinasHuella(margen = 0) {
+    const giro = this.mesh.rotation.y;
+    const derecha = new THREE.Vector3(Math.cos(giro), 0, -Math.sin(giro));
+    const frente = new THREE.Vector3(Math.sin(giro), 0, Math.cos(giro));
+    const mx = this.dimensiones.x / 2 - margen;
+    const mz = this.dimensiones.z / 2 - margen;
+    return [[-mx, -mz], [mx, -mz], [mx, mz], [-mx, mz]].map(([x, z]) =>
+      this.mesh.position.clone()
+        .add(derecha.clone().multiplyScalar(x))
+        .add(frente.clone().multiplyScalar(z)));
+  }
 }
 

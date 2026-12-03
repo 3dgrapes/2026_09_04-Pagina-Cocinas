@@ -92,13 +92,10 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
 
   // Límites ---------------------------------------------------------------------------
   function estaFuera(modulo) {
-    const l = piso.obtenerLimites();
-    // precise = true: la caja sale de los vértices reales ya girados. Sin él, Three.js gira la
-    // caja de cada pieza y la vuelve a encerrar, y con el módulo girado la caja crece de más.
-    // Como el piso es un rectángulo alineado a los ejes, con la caja exacta el chequeo es exacto.
-    const c = new THREE.Box3().setFromObject(modulo, true);
-    return c.min.x < l.min.x - TOLERANCIA || c.max.x > l.max.x + TOLERANCIA ||
-           c.min.z < l.min.z - TOLERANCIA || c.max.z > l.max.z + TOLERANCIA;
+    // El piso puede ser una L o una U, así que ya no basta con comparar cajas:
+    // se pregunta al piso si la huella real del módulo (girada) cabe en su contorno.
+    // TOLERANCIA encoge un poco la huella para que pegado al borde no cuente como fuera.
+    return !piso.contieneHuella(modulo.userData.modulo.esquinasHuella(TOLERANCIA));
   }
 
   // El rojo tiene prioridad sobre cualquier otro estado
