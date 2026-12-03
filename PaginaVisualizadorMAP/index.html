@@ -1,28 +1,65 @@
 <!DOCTYPE html>
-<html lang="es">
+<!-- data-bs-theme="dark": tema oscuro de Bootstrap, combina con el fondo de la escena -->
+<html lang="es" data-bs-theme="dark">
 <head>
   <meta charset="UTF-8">
   <title>Visor de cocina - punto de partida</title>
-  <!-- Todos los estilos están en css/estilos.css -->
+  <!-- Bootstrap primero y nuestro CSS después: si una regla choca, gana la que se carga al final (la nuestra).
+       La versión va fija, igual que Three.js, para que una actualización no cambie la página sin avisar -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
   <link rel="stylesheet" href="css/estilos.css">
 </head>
 <body>
 
-  <!-- Los id los usa JavaScript para encontrar cada elemento: si se cambian aquí, hay que cambiarlos en el script -->
-  <div id="panelCatalogo" class="panel-catalogo"></div>
-  <div id="aviso" class="aviso"></div>
+  <!-- Los id los usa JavaScript para encontrar cada elemento: si se cambian aquí, hay que cambiarlos en el script.
+       Las clases "card", "list-group", "input-group", etc. son de Bootstrap; las demás, de css/estilos.css -->
 
-  <div class="panel-piso">
-    Ancho (m) <input id="inputAncho" type="number" min="1" step="0.5" value="10">
-    Fondo (m) <input id="inputFondo" type="number" min="1" step="0.5" value="10">
-    <div class="ayuda">Clic: seleccionar · Esfera naranja: rotar · Supr: eliminar · Esc: quitar selección</div>
+  <!-- Catálogo: los botones los crea el script, uno por cada entrada de DEFINICIONES -->
+  <div class="panel panel-catalogo card shadow">
+    <div class="card-header fw-bold">Catálogo</div>
+    <div id="panelCatalogo" class="list-group list-group-flush"></div>
+  </div>
+
+  <div id="aviso" class="aviso alert alert-danger py-2"></div>
+
+  <div class="panel panel-piso card shadow">
+    <div class="card-body p-2">
+      <div class="d-flex gap-2">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">Ancho</span>
+          <input id="inputAncho" class="form-control" type="number" min="1" step="0.5" value="10">
+          <span class="input-group-text">m</span>
+        </div>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">Fondo</span>
+          <input id="inputFondo" class="form-control" type="number" min="1" step="0.5" value="10">
+          <span class="input-group-text">m</span>
+        </div>
+      </div>
+      <div class="ayuda">Clic: seleccionar · Esfera naranja: rotar · Supr: eliminar · Esc: quitar selección</div>
+    </div>
   </div>
 
   <!-- Presupuesto: <details> se pliega y despliega al hacer clic en <summary>, sin JavaScript -->
-  <details open class="panel-presupuesto">
-    <summary>Presupuesto</summary>
-    <div id="panelPresupuesto"></div>
+  <details open class="panel panel-presupuesto card shadow">
+    <summary class="card-header fw-bold">Presupuesto</summary>
+    <div id="panelPresupuesto" class="card-body p-2"></div>
   </details>
+
+  <!-- Toast: mensaje temporal que no bloquea la página (reemplaza a alert()).
+       Amarillo y no rojo: el rojo se reserva para "fuera del piso" -->
+  <div class="toast-container position-fixed top-0 start-50 translate-middle-x p-3">
+    <div id="toastMensaje" class="toast text-bg-warning" role="alert">
+      <div class="d-flex">
+        <div id="toastTexto" class="toast-body"></div>
+        <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Cerrar"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JavaScript de Bootstrap (lo necesitan los toasts). Es un script normal, no un módulo:
+       deja disponible la variable global "bootstrap" para el script de abajo -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
   <!--
     Import map: le dice al navegador de dónde traer "three" cuando
@@ -43,7 +80,7 @@
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-    import { DEFINICIONES, precargarCatalogo } from './js/catalogo.js';
+    import { DEFINICIONES, precargarCatalogo, formatoPrecio } from './js/catalogo.js';
     import { ModuloGabinete } from './js/ModuloGabinete.js';
     import { crearArrastre } from './js/arrastre.js';
     import { crearPiso } from './js/piso.js';
@@ -122,6 +159,15 @@
     });
     const limites = limitarCamara({ controls, camera, piso });
 
+    // Mensajes ------------------------------------------------------------------------
+    // Muestra un toast de Bootstrap; se oculta solo a los 5 segundos
+    const toastMensaje = document.getElementById('toastMensaje');
+    function mostrarMensaje(texto) {
+      document.getElementById('toastTexto').textContent = texto;
+      // getOrCreateInstance: reutiliza el mismo toast en lugar de crear uno nuevo cada vez
+      bootstrap.Toast.getOrCreateInstance(toastMensaje).show();
+    }
+
     // Agregar módulos -----------------------------------------------------------------
     function agregarModulo(tipo) {
       // Primero se crea, porque para buscarle lugar hay que conocer su tamaño
@@ -130,7 +176,7 @@
 
       if (!lugar) {
         modulo.liberar(); // no se usó: se liberan sus materiales
-        alert('No hay espacio libre en el piso para este módulo.');
+        mostrarMensaje('No hay espacio libre en el piso para este módulo.');
         return;
       }
 
@@ -176,9 +222,22 @@
 
     const panel = document.getElementById('panelCatalogo');
     for (const def of DEFINICIONES) {
+      // Cada botón es un renglón de la lista de Bootstrap: nombre a la izquierda, precio a la derecha
       const boton = document.createElement('button');
-      boton.textContent = def.nombre;
-      boton.addEventListener('click', () => agregarModulo(def.tipo));
+      boton.type = 'button';
+      boton.className = 'list-group-item list-group-item-action d-flex justify-content-between gap-3';
+
+      const nombre = document.createElement('span');
+      nombre.textContent = def.nombre;
+      const precio = document.createElement('span');
+      precio.className = 'text-body-secondary';
+      precio.textContent = formatoPrecio.format(def.precio);
+      boton.append(nombre, precio);
+
+      boton.addEventListener('click', () => {
+        agregarModulo(def.tipo);
+        boton.blur(); // quita el foco: si no, Enter o Espacio volverían a agregar el módulo
+      });
       panel.appendChild(boton);
     }
 

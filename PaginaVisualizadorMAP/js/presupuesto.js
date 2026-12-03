@@ -36,7 +36,7 @@ export function crearPresupuesto({ modulos, contenedor }) {
     // 3. Armar el HTML (si no hay módulos, un mensaje en lugar de la tabla vacía).
     //    El aspecto de cada clase está en css/estilos.css
     const html = filas
-      ? `<table class="tabla-presupuesto">
+      ? `<table class="tabla-presupuesto table table-sm mb-0">
            <tr><th class="izq">Módulo</th><th class="centro">Cant.</th><th class="der">Subtotal</th></tr>
            ${filas}
            <tr class="total">
