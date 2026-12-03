@@ -3,7 +3,9 @@ import * as THREE from 'three';
 const UMBRAL_SNAP = 0.15;    // distancia máxima (m) entre anclajes para que se unan
 const TOLERANCIA_GIRO = THREE.MathUtils.degToRad(30); // qué tan chueco puede estar un módulo y aun así alinearse
 const TOLERANCIA = 0.001;    // evita falsos "fuera" por redondeo cuando el módulo queda pegado al borde
-const MARGEN_ARRASTRE = 1;   // cuánto se puede sacar un módulo del piso antes de que ya no siga al cursor
+const HOLGURA_TRASLAPE = 0.005; // 5 mm: dos módulos unidos se tocan justo en la orilla, y eso no es traslape
+const MARGEN_ARRASTRE = 1;   // solo para un módulo que YA estaba fuera (p. ej. tras achicar el piso): hasta dónde sigue al cursor
+const PASOS_BUSQUEDA = 12;   // al topar con una pared, cuántas veces se parte el tramo a la mitad (1/4096 del tramo)
 const COLOR = { normal: 0x000000, hover: 0x2255aa, arrastre: 0xaaaaaa, error: 0xff0000 };
 const PASO_ROTACION = THREE.MathUtils.degToRad(5); // la rotación avanza de 5 en 5 grados
 const UMBRAL_CLIC = 5;       // píxeles: si el mouse se movió menos, fue un clic y no un giro de cámara
@@ -16,13 +18,36 @@ function diferenciaAngulo(hasta, desde) {
   return Math.atan2(Math.sin(d), Math.cos(d));
 }
 
+// Mínimo y máximo de unas esquinas "proyectadas" sobre un eje: su sombra sobre esa línea
+function proyectar(esquinas, eje) {
+  const valores = esquinas.map((p) => p.dot(eje));
+  return [Math.min(...valores), Math.max(...valores)];
+}
+
+// ¿Las huellas de dos módulos se enciman? Sirve aunque estén girados.
+// Teorema del eje separador: dos rectángulos NO se tocan si existe una dirección en la que sus
+// "sombras" no se tocan. Basta con probar 4 direcciones: los 2 lados de cada rectángulo.
+function seTraslapan(a, b) {
+  const ha = a.userData.modulo.esquinasHuella(HOLGURA_TRASLAPE);
+  const hb = b.userData.modulo.esquinasHuella(HOLGURA_TRASLAPE);
+  for (const h of [ha, hb]) {
+    for (let i = 0; i < 2; i++) {
+      const eje = h[i + 1].clone().sub(h[i]); // lado 0→1 y lado 1→2
+      const [minA, maxA] = proyectar(ha, eje);
+      const [minB, maxB] = proyectar(hb, eje);
+      if (maxA <= minB || maxB <= minA) return false; // hay hueco en esta dirección: no se tocan
+    }
+  }
+  return true; // en ninguna dirección hubo hueco
+}
+
 function aplicarEmissive(objeto, color) {
   objeto.traverse((hijo) => {
     if (hijo.isMesh) hijo.material.emissive.set(color);
   });
 }
 
-// alCambiarEstado(n): cuántos módulos hay fuera del piso (para el aviso rojo)
+// alCambiarEstado({ fuera, traslapados }): cuántos módulos hay fuera del piso y cuántos encimados (para el aviso rojo)
 // alCambiarEscena(): algo se movió, giró, borró o se (de)seleccionó (para recalcular las cotas)
 export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, alCambiarEstado, alCambiarEscena }) {
   const canvas = renderer.domElement;
@@ -98,10 +123,42 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
     return !piso.contieneHuella(modulo.userData.modulo.esquinasHuella(TOLERANCIA));
   }
 
-  // El rojo tiene prioridad sobre cualquier otro estado
+  // Busca, sobre un solo eje ('x' o 'z'), lo más lejos que se puede avanzar de "desde" hacia
+  // "hasta" sin salir del piso. Búsqueda binaria: se prueba la mitad del tramo; si cabe se
+  // avanza, si no se retrocede, y se repite. Deja el módulo en el mejor punto encontrado.
+  function avanzarEje(modulo, eje, desde, hasta) {
+    modulo.position[eje] = hasta;
+    if (!estaFuera(modulo)) return; // cabe completo: listo
+
+    let bien = desde; // último valor que sí cabe
+    let mal = hasta;  // primer valor que ya no cabe
+    for (let i = 0; i < PASOS_BUSQUEDA; i++) {
+      const medio = (bien + mal) / 2;
+      modulo.position[eje] = medio;
+      if (estaFuera(modulo)) mal = medio;
+      else bien = medio;
+    }
+    modulo.position[eje] = bien;
+  }
+
+  // Mueve el módulo hacia (x, z) sin dejar que salga del piso. Si el punto no cabe, avanza por
+  // separado en x y en z: así, al empujar contra una pared en diagonal, se desliza a lo largo de ella
+  // en lugar de quedarse pegado.
+  function moverDentro(modulo, x, z) {
+    // Si ya estaba fuera (por ejemplo, porque se achicó el piso), se mueve libre para poder regresarlo
+    if (modulo.userData.fueraDeLimites) {
+      modulo.position.x = x;
+      modulo.position.z = z;
+      return;
+    }
+    avanzarEje(modulo, 'x', modulo.position.x, x);
+    avanzarEje(modulo, 'z', modulo.position.z, z);
+  }
+
+  // El rojo ("posición no válida": fuera del piso o encimado) tiene prioridad sobre cualquier otro estado
   function refrescarColor(modulo) {
     let color = COLOR.normal;
-    if (modulo.userData.fueraDeLimites) color = COLOR.error;
+    if (modulo.userData.fueraDeLimites || modulo.userData.traslapado) color = COLOR.error;
     else if (modulo === arrastrando || modulo === rotando) color = COLOR.arrastre;
     else if (modulo === hover) color = COLOR.hover;
     aplicarEmissive(modulo, color);
@@ -110,22 +167,31 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
   // Se llama cada vez que un módulo se revisa (al moverlo, girarlo, soltarlo o borrarlo),
   // así que también es el lugar para avisar que la escena cambió
   function notificar() {
-    alCambiarEstado?.(modulos.filter((m) => m.userData.fueraDeLimites).length);
+    alCambiarEstado?.({
+      fuera: modulos.filter((m) => m.userData.fueraDeLimites).length,
+      traslapados: modulos.filter((m) => m.userData.traslapado).length
+    });
     alCambiarEscena?.();
   }
 
-  function revisarModulo(modulo) {
-    modulo.userData.fueraDeLimites = estaFuera(modulo);
-    refrescarColor(modulo);
-    notificar();
-  }
-
-  // Úsala al agregar un módulo o al cambiar el tamaño del piso
+  // Revisa TODOS los módulos, aunque solo se haya movido uno: al moverlo, el que antes estaba
+  // encimado con él puede dejar de estarlo. Con pocas decenas de módulos es instantáneo.
+  // Úsala al mover, girar, soltar, agregar o borrar un módulo y al cambiar el piso.
   function revisarTodos() {
     for (const m of modulos) {
       m.userData.fueraDeLimites = estaFuera(m);
-      refrescarColor(m);
+      m.userData.traslapado = false;
     }
+    // Cada par se revisa una sola vez: j empieza después de i
+    for (let i = 0; i < modulos.length; i++) {
+      for (let j = i + 1; j < modulos.length; j++) {
+        if (seTraslapan(modulos[i], modulos[j])) {
+          modulos[i].userData.traslapado = true;
+          modulos[j].userData.traslapado = true;
+        }
+      }
+    }
+    for (const m of modulos) refrescarColor(m);
     notificar();
   }
 
@@ -146,7 +212,7 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
       hover = null;
       canvas.style.cursor = 'auto';
     }
-    notificar(); // si estaba en rojo, el aviso debe actualizarse
+    revisarTodos(); // el que estaba encimado con él ya no lo está, y el aviso debe actualizarse
   }
 
   // Snapping --------------------------------------------------------------------------
@@ -157,6 +223,7 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
   //   a. gira el módulo lo justo para que los anclajes queden exactamente frente a frente, y
   //   b. lo desplaza para que los dos anclajes coincidan en el mismo punto.
   // El otro módulo nunca se mueve; solo se acomoda el que se soltó.
+  // Si la unión dejaría al módulo fuera del piso, no se hace.
   function intentarSnap(moduloActivo) {
     const activo = moduloActivo.userData.modulo; // la instancia de ModuloGabinete
     const posA = new THREE.Vector3();
@@ -194,6 +261,10 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
 
     if (!mejor) return; // nada cerca: el módulo se queda donde se soltó
 
+    // Se guarda cómo estaba, por si la unión lo saca del piso y hay que deshacerla
+    const posicionAntes = moduloActivo.position.clone();
+    const giroAntes = moduloActivo.rotation.y;
+
     // a. Girar. Se gira alrededor del centro del módulo, así que el anclaje se mueve un poco...
     moduloActivo.rotation.y += mejor.correccion;
     moduloActivo.updateMatrixWorld(true); // recalcula posiciones con el nuevo giro
@@ -202,6 +273,12 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
     mejor.anchorA.objeto.getWorldPosition(posA);
     mejor.anchorB.objeto.getWorldPosition(posB);
     moduloActivo.position.add(posB.sub(posA)); // mueve el módulo lo que separa a los dos anclajes
+
+    // Ejemplo: un vecino pegado a la pared con su anclaje hacia la pared. Unirse ahí sacaría al módulo.
+    if (estaFuera(moduloActivo) && !moduloActivo.userData.fueraDeLimites) {
+      moduloActivo.position.copy(posicionAntes);
+      moduloActivo.rotation.y = giroAntes;
+    }
   }
 
   // Eventos de puntero ----------------------------------------------------------------
@@ -242,21 +319,25 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
         // Usar la diferencia (y no el ángulo directo) evita un salto si no se apretó justo al centro.
         const giro = anguloHacia(puntoPiso, rotando) - anguloInicio;
         // Redondear al múltiplo de 5° más cercano
+        const anterior = rotando.rotation.y;
         rotando.rotation.y = Math.round((rotacionInicio + giro) / PASO_ROTACION) * PASO_ROTACION;
-        revisarModulo(rotando); // al girar, una esquina puede salir del piso
+        // Si con el giro una esquina se sale del piso, ese giro no se permite: se queda como estaba.
+        // (Si ya estaba fuera antes, sí se deja girar, para poder acomodarlo.)
+        if (estaFuera(rotando) && !rotando.userData.fueraDeLimites) rotando.rotation.y = anterior;
+        revisarTodos();
       }
       return;
     }
 
     if (arrastrando) {
       if (raycaster.ray.intersectPlane(planoPiso, puntoPiso)) {
-        // Tope duro: el piso más un margen, solo para no "perder" el módulo
+        // Tope: la caja del piso más un margen. Solo importa si el módulo ya estaba fuera;
+        // si estaba dentro, moverDentro() no lo deja salir
         const l = piso.obtenerLimites();
-        arrastrando.position.x = THREE.MathUtils.clamp(
-          puntoPiso.x + offset.x, l.min.x - MARGEN_ARRASTRE, l.max.x + MARGEN_ARRASTRE);
-        arrastrando.position.z = THREE.MathUtils.clamp(
-          puntoPiso.z + offset.z, l.min.z - MARGEN_ARRASTRE, l.max.z + MARGEN_ARRASTRE);
-        revisarModulo(arrastrando);
+        const x = THREE.MathUtils.clamp(puntoPiso.x + offset.x, l.min.x - MARGEN_ARRASTRE, l.max.x + MARGEN_ARRASTRE);
+        const z = THREE.MathUtils.clamp(puntoPiso.z + offset.z, l.min.z - MARGEN_ARRASTRE, l.max.z + MARGEN_ARRASTRE);
+        moverDentro(arrastrando, x, z);
+        revisarTodos();
       }
       return;
     }
@@ -283,7 +364,7 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
       rotando = null;
       orbit.enabled = true;
       intentarSnap(modulo);  // si quedó junto a otro, se termina de alinear
-      revisarModulo(modulo); // vuelve a su color normal (o rojo si quedó fuera)
+      revisarTodos();        // vuelve a su color normal (o rojo si quedó encimado)
       canvas.style.cursor = 'grab';
       return;
     }
@@ -294,7 +375,7 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
       orbit.enabled = true;
       intentarSnap(modulo);
       hover = modulo;
-      revisarModulo(modulo); // el snap pudo moverlo, se vuelve a revisar
+      revisarTodos(); // el snap pudo moverlo, se vuelve a revisar
       canvas.style.cursor = 'grab';
       return;
     }
