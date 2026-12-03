@@ -106,6 +106,7 @@ En curso (rama `feature/ancho-total`): **cotas de ancho** probadas en el navegad
 5. Acceso desde la página web del negocio (WordPress, prioridad baja).
 6. Más adelante: Three.js sin CDN para funcionar sin internet; migrar a Vite y TypeScript.
 7. **Acabados** (texturas de piso y cubiertas): idea registrada, **no implementar hasta que el cliente la apruebe y la pague**. Requiere que la tapa tenga su propio material en Blender y nombres de material uniformes.
+8. **Mejora potencial: jalar las paredes del piso con el mouse** en lugar de escribir medidas (idea del usuario, 2026-12-03; aplazada). Plan acordado: agarraderas en el centro de cada pared (no en esquinas, al menos al inicio); cada plantilla declara qué medida mueve cada borde (ancho, fondo o brazo); el piso necesita un **centro** desplazable para que la pared opuesta no se mueva (hoy el contorno siempre está centrado en el origen); pasos de 5–10 cm, campos del panel sincronizados y medidas visibles al arrastrar; en un archivo aparte (`editorPiso.js`) con prioridad de clic antes que los módulos. Falta decidir si los módulos pegados a la pared se mueven con ella o se quedan (y se marcan en rojo).
 
 ## Decisiones abiertas
 
