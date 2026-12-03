@@ -29,11 +29,10 @@ export function crearGizmoRotacion({ scene, camera, renderer }) {
   );
   grupo.add(esfera);
 
-  // La etiqueta es HTML encima del canvas; pointer-events:none para que no estorbe al mouse
+  // La etiqueta es HTML encima del canvas. Su aspecto está en css/estilos.css (.etiqueta-gizmo);
+  // aquí solo se mueve y se muestra u oculta
   const etiqueta = document.createElement('div');
-  etiqueta.style.cssText = 'position:absolute; display:none; z-index:10; pointer-events:none;' +
-    'transform:translate(-50%, -160%); background:rgba(0,0,0,0.65); color:#fff;' +
-    'padding:2px 6px; border-radius:4px; font:13px sans-serif;';
+  etiqueta.className = 'etiqueta-gizmo';
   document.body.appendChild(etiqueta);
 
   let modulo = null;               // módulo al que acompaña (null = oculto)

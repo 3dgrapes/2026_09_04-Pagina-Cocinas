@@ -1,0 +1,145 @@
+/* Estilos propios del visualizador. Se cargan DESPUÉS de Bootstrap, así que aquí se puede
+   ajustar o reemplazar lo que Bootstrap trae.
+   Bootstrap pone el aspecto general (tarjetas, listas, campos, tabla); aquí va sobre todo
+   DÓNDE va cada panel y las etiquetas que flotan sobre el 3D.
+   Lo que cambia en cada frame (posición de etiquetas, mostrar/ocultar) lo hace JavaScript. */
+
+/* Colores en un solo lugar: para cambiar el tema, se cambian aquí */
+:root {
+  --fondo-panel: rgba(33, 37, 41, 0.88);  /* gris oscuro de Bootstrap, un poco transparente */
+  --fondo-etiqueta: rgba(0, 0, 0, 0.65);
+  --texto: #fff;
+  --naranja: rgba(255, 170, 0, 0.9);      /* mismo naranja del gizmo y de la cota individual */
+  --fuente: var(--bs-body-font-family);   /* la misma letra que usa Bootstrap */
+}
+
+/* Página ------------------------------------------------------------------------- */
+body {
+  overflow: hidden;   /* el canvas ocupa toda la pantalla: sin barras de scroll */
+  background: #222;
+}
+
+canvas {
+  display: block;     /* sin esto queda un hueco de unos px debajo del canvas */
+}
+
+/* Paneles flotantes sobre el canvas ------------------------------------------------ */
+/* Base común: encima del 3D y con fondo semitransparente.
+   --bs-card-bg es la variable que usa Bootstrap para el fondo de .card */
+.panel {
+  position: absolute;
+  z-index: 10;
+  --bs-card-bg: var(--fondo-panel);
+  font-size: 14px;
+}
+
+.panel-catalogo {
+  top: 20px;
+  left: 20px;
+  width: 300px;
+}
+
+/* Si el catálogo crece, la lista hace scroll en lugar de tapar el panel del piso */
+#panelCatalogo {
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+}
+
+/* Aviso de módulos fuera del piso (alert-danger de Bootstrap).
+   Empieza oculto; JS lo muestra con style.display */
+.aviso {
+  display: none;
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 10;
+  margin: 0;
+}
+
+.panel-piso {
+  bottom: 20px;
+  left: 20px;
+}
+
+.panel-piso input {
+  width: 70px;
+}
+
+.ayuda {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--bs-secondary-color);
+}
+
+/* Presupuesto -------------------------------------------------------------------- */
+.panel-presupuesto {
+  bottom: 20px;
+  right: 20px;
+  min-width: 300px;
+  font-size: 13px;
+}
+
+.panel-presupuesto summary {
+  cursor: pointer;
+}
+
+/* La tabla de Bootstrap trae fondo sólido; transparente deja ver el fondo del panel */
+.tabla-presupuesto {
+  --bs-table-bg: transparent;
+}
+
+.tabla-presupuesto th {
+  color: var(--bs-secondary-color);
+  font-weight: normal;
+}
+
+.tabla-presupuesto .izq { text-align: left; }
+.tabla-presupuesto .centro { text-align: center; }
+.tabla-presupuesto .der { text-align: right; }
+
+.tabla-presupuesto .total td {
+  border-top: 2px solid var(--bs-border-color);
+  border-bottom: 0;
+  font-weight: bold;
+}
+
+.presupuesto-vacio {
+  color: var(--bs-secondary-color);
+}
+
+/* Etiquetas sobre el 3D (las crea JavaScript) ---------------------------------------- */
+/* pointer-events:none: el mouse las "atraviesa" y no estorban al arrastre */
+
+.etiqueta-gizmo {
+  display: none;
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  transform: translate(-50%, -160%);   /* centrada y un poco arriba de la esfera */
+  background: var(--fondo-etiqueta);
+  color: var(--texto);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font: 13px var(--fuente);
+}
+
+.etiqueta-cota {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  transform: translate(-50%, -50%);    /* centrada sobre la línea */
+  padding: 1px 6px;
+  border-radius: 4px;
+  font: 12px var(--fuente);
+}
+
+/* El estilo de la cota viene de cotas.js: 'grupo' o 'individual' */
+.cota-grupo {
+  background: var(--fondo-etiqueta);
+  color: var(--texto);
+}
+
+.cota-individual {
+  background: var(--naranja);
+  color: #000;
+}
