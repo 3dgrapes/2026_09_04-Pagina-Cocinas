@@ -11,6 +11,34 @@
 </head>
 <body>
 
+  <!-- Pantalla de carga: visible desde el inicio y encima de todo. La actualiza y la quita js/pantallaCarga.js -->
+  <div id="pantallaCarga" class="pantalla-carga">
+    <div class="card shadow text-center">
+      <div class="card-body">
+        <h5 class="card-title mb-3">Visualizador de cocina</h5>
+        <div class="progress mb-2" role="progressbar" aria-label="Progreso de carga">
+          <div id="cargaBarra" class="progress-bar progress-bar-striped progress-bar-animated"></div>
+        </div>
+        <div id="cargaTexto" class="small text-body-secondary">Preparando…</div>
+        <div id="cargaError" class="alert alert-danger small text-start mt-3 mb-0 d-none"></div>
+        <div id="cargaBotones" class="mt-3 d-none">
+          <button id="botonReintentar" type="button" class="btn btn-primary btn-sm">Reintentar</button>
+          <button id="botonContinuar" type="button" class="btn btn-outline-secondary btn-sm">Continuar sin ellos</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- Script normal (no módulo): corre aunque Three.js no llegue a cargar. Si a los 20 s la carga
+       ni siquiera empezó (sigue en "Preparando…"), casi seguro es la conexión: el CDN no responde -->
+  <script>
+    setTimeout(() => {
+      const texto = document.getElementById('cargaTexto');
+      if (texto && texto.textContent === 'Preparando…') {
+        texto.textContent = 'Está tardando más de lo normal. Revisa tu conexión a internet y recarga la página.';
+      }
+    }, 20000);
+  </script>
+
   <!-- Los id los usa JavaScript para encontrar cada elemento: si se cambian aquí, hay que cambiarlos en el script.
        Las clases "card", "list-group", "input-group", etc. son de Bootstrap; las demás, de css/estilos.css -->
 
@@ -117,6 +145,7 @@
     import { crearGuias } from './js/guias.js';
     import { crearPresupuesto } from './js/presupuesto.js';
     import { crearSombras } from './js/sombras.js';
+    import { crearPantallaCarga } from './js/pantallaCarga.js';
 
     // Setup ---------------------------------------------------------------------------------------------------------------
 
@@ -269,10 +298,19 @@
     });
 
     // Catálogo y botones (siempre al final) ---------------------------------------------
-    await precargarCatalogo();
+    // await: el código de abajo espera aquí hasta que terminen de descargarse los modelos.
+    // Mientras tanto la página no se congela: la escena ya se dibuja detrás de la pantalla de carga.
+    const carga = crearPantallaCarga();
+    const fallidos = await precargarCatalogo(carga.progreso);
+    if (fallidos.length > 0) {
+      // Espera a que el usuario apriete "Continuar sin ellos" (o "Reintentar", que recarga)
+      await carga.mostrarError(fallidos.map((d) => d.nombre), fallidos.length < DEFINICIONES.length);
+    }
+    carga.ocultar();
 
     const panel = document.getElementById('panelCatalogo');
     for (const def of DEFINICIONES) {
+      if (fallidos.includes(def)) continue; // sin modelo no hay botón: agregarlo daría error
       // Cada botón es un renglón de la lista de Bootstrap: nombre a la izquierda, precio a la derecha
       const boton = document.createElement('button');
       boton.type = 'button';

@@ -23,6 +23,30 @@ canvas {
   display: block;     /* sin esto queda un hueco de unos px debajo del canvas */
 }
 
+/* Pantalla de carga ---------------------------------------------------------------- */
+/* Cubre toda la ventana (inset: 0 = top, right, bottom y left en 0) y queda encima de todo,
+   incluso de los toasts de Bootstrap (z-index 1090). Mismo gris que el fondo de la escena */
+.pantalla-carga {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;       /* centrada vertical */
+  justify-content: center;   /* y horizontal */
+  background: #2b2b2b;
+  transition: opacity 0.4s;  /* al ocultarla se desvanece en lugar de desaparecer de golpe */
+}
+
+.pantalla-carga .card {
+  width: 340px;
+}
+
+/* JS pone esta clase al terminar: transparente y el mouse ya la atraviesa */
+.pantalla-carga.oculta {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Paneles flotantes sobre el canvas ------------------------------------------------ */
 /* Base común: encima del 3D y con fondo semitransparente.
    --bs-card-bg es la variable que usa Bootstrap para el fondo de .card */
