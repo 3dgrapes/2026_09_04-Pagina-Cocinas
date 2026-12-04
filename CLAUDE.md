@@ -38,6 +38,7 @@ PaginaVisualizadorMAP/      la aplicación (es lo único que copia el Dockerfile
     cotas.js                líneas de medida (ancho de filas unidas y del seleccionado)
     presupuesto.js          panel con cantidad, subtotal por tipo y total
     sombras.js              sombras de la luz direccional, recalculadas solo al cambiar la escena
+    pantallaCarga.js        progreso, error y desvanecido de la pantalla de carga (#pantallaCarga en el HTML)
     piso.js                 PLANTILLAS (rectángulo, L, U), contorno, paredes, contieneHuella, obtenerBordes
     camara.js               límites de zoom y paneo según el piso
   models/                   GLB exportados
@@ -87,6 +88,7 @@ La imagen guarda una copia de los archivos: tras cambiar código hay que reconst
 - **Sombras congeladas:** `shadowMap.autoUpdate = false`; se pide `needsUpdate` en `alCambiarEscena`, al agregar un módulo y al cambiar el piso (que además reajusta la caja de la sombra a sus límites). Girar la cámara no recalcula. Las paredes no proyectan sombra (la luz viene de afuera).
 - **Interruptor "Alta calidad":** apagado = sin sombras y `pixelRatio` 1. Las sombras se apagan con `luz.castShadow`, no con `shadowMap.enabled` (ese cambio no recompila los materiales). El antialiasing no se cambia (exigiría recrear el renderer).
 - **Ajustes de material** (`AJUSTES_MATERIAL` en `catalogo.js`, por nombre de material, aplicados una vez al precargar): `Wood` sin `roughnessMap` y rugosidad 0.65, porque su textura de Poliigon promedia 0.32 (demasiado brillo) y en glTF el factor no puede subirla.
+- **Pantalla de carga:** está en el HTML (visible antes de que cargue Three.js). `precargarCatalogo(alProgresar)` usa `Promise.allSettled` (no `all`, que se rinde al primer error) y devuelve las definiciones que fallaron; esas no tienen botón. `mostrarError()` devuelve una promesa que cumple el botón "Continuar sin ellos". Un script clásico avisa si a los 20 s la carga no empezó (sin internet, el CDN no responde).
 - **Presupuesto:** cuenta módulos por tipo y usa los precios de `DEFINICIONES`; los precios actuales son **de ejemplo**.
 - **Cámara limitada** al área del piso: zoom mínimo/máximo, sin pasar bajo el piso, punto de mira restringido al piso.
 
@@ -111,24 +113,23 @@ La imagen guarda una copia de los archivos: tras cambiar código hay que reconst
 
 ## Estado actual
 
-Sprints 1, 2 y 3 fusionados en `main`. Trazabilidad (issue → pull request): Docker #3 → #9, catálogo #2 → #11, eliminar #6 → #12, rotar #7 y snap con rotación #4 → #16, docs del sprint 2 → #17, ancho total #5 → #21, presupuesto #13 → #22, interfaz #14 → #23, plantillas de piso #20 → #25, mejoras de arrastre #26 → #27.
+Sprints 1, 2 y 3 fusionados en `main`. Trazabilidad (issue → pull request): Docker #3 → #9, catálogo #2 → #11, eliminar #6 → #12, rotar #7 y snap con rotación #4 → #16, docs del sprint 2 → #17, ancho total #5 → #21, presupuesto #13 → #22, interfaz #14 → #23, plantillas de piso #20 → #25, mejoras de arrastre #26 → #27, gráficos #30 → #31, pantalla de carga #24 → #32. Documentación del sprint 3 en `docs/sprint-3/Sprint3.md`.
 
-Funciona: catálogo de 9 módulos con precios, arrastre sin salir del piso, selección, rotación en pasos de 5°, snap con rotación (lado a lado, espalda con espalda, esquinero) y a las paredes, silueta de snap, guías de alineación, encimados en rojo, eliminar, colocación en lugar libre, piso en rectángulo / L / U con paredes opcionales, cotas de ancho por pared, presupuesto, interfaz con Bootstrap, límites de cámara, Docker.
+Funciona: pantalla de carga con progreso y aviso de errores, catálogo de 9 módulos con precios, arrastre sin salir del piso, selección, rotación en pasos de 5°, snap con rotación (lado a lado, espalda con espalda, esquinero) y a las paredes, silueta de snap, guías de alineación, encimados en rojo, eliminar, colocación en lugar libre, piso en rectángulo / L / U con paredes opcionales, cotas de ancho por pared, presupuesto, interfaz con Bootstrap, iluminación con sombras e interruptor de calidad, límites de cámara, Docker.
 
 El **esquinero** mide 95 × 95 cm, con anchors en las caras del lado de la puerta (`Snap_LEsq` a la izquierda, `Snap_REsq` al frente; la fila de la salida va girada 270°).
 
-En curso (rama `feature/mejores-graficos`): iluminación (tone mapping, madera mate, piso `0x6e6e6e`), sombras congeladas e interruptor de calidad; probado en el navegador, falta el pull request. Documentarlo en `docs/sprint-3/Sprint3.md` o en el sprint que siga.
+Nada en curso: el usuario dio el proyecto por "terminado" en esta etapa (2026-12-03). Lo que siga sale de los pendientes.
 
 ## Pendientes
 
-1. **Estado de carga del catálogo:** los docs prometen "Cargando..." y no existe; si un GLB falla, no aparecen botones ni mensaje.
-2. **Precios reales:** los de `DEFINICIONES` son de ejemplo; reemplazarlos por los del negocio.
-3. Dejar de rastrear `@ Modelos/Gabinetes.blend1` y decidir si `.blend` y `@ Planos/` se quedan en GitHub (y alinear el `.gitignore`).
-4. Título de la página: sigue "Visor de cocina - punto de partida".
-5. Acceso desde la página web del negocio (WordPress, prioridad baja).
-6. Más adelante: Three.js y Bootstrap sin CDN para funcionar sin internet; migrar a Vite y TypeScript.
-7. **Acabados** (texturas de piso y cubiertas): idea registrada, **no implementar hasta que el cliente la apruebe y la pague**. Requiere que la tapa tenga su propio material en Blender y nombres de material uniformes.
-8. **Mejora potencial: jalar las paredes del piso con el mouse** en lugar de escribir medidas (idea del usuario, 2026-12-03; aplazada). Plan acordado: agarraderas en el centro de cada pared (no en esquinas, al menos al inicio); cada plantilla declara qué medida mueve cada borde (ancho, fondo o brazo); el piso necesita un **centro** desplazable para que la pared opuesta no se mueva (hoy el contorno siempre está centrado en el origen); pasos de 5–10 cm, campos del panel sincronizados y medidas visibles al arrastrar; en un archivo aparte (`editorPiso.js`) con prioridad de clic antes que los módulos. Falta decidir si los módulos pegados a la pared se mueven con ella o se quedan (y se marcan en rojo).
+1. **Precios reales:** los de `DEFINICIONES` son de ejemplo; reemplazarlos por los del negocio.
+2. Dejar de rastrear `@ Modelos/Gabinetes.blend1` y decidir si `.blend` y `@ Planos/` se quedan en GitHub (y alinear el `.gitignore`).
+3. Título de la página: sigue "Visor de cocina - punto de partida".
+4. Acceso desde la página web del negocio (WordPress, prioridad baja).
+5. Más adelante: Three.js y Bootstrap sin CDN para funcionar sin internet; migrar a Vite y TypeScript.
+6. **Acabados** (texturas de piso y cubiertas): idea registrada, **no implementar hasta que el cliente la apruebe y la pague**. Requiere que la tapa tenga su propio material en Blender y nombres de material uniformes.
+7. **Mejora potencial: jalar las paredes del piso con el mouse** en lugar de escribir medidas (idea del usuario, 2026-12-03; aplazada). Plan acordado: agarraderas en el centro de cada pared (no en esquinas, al menos al inicio); cada plantilla declara qué medida mueve cada borde (ancho, fondo o brazo); el piso necesita un **centro** desplazable para que la pared opuesta no se mueva (hoy el contorno siempre está centrado en el origen); pasos de 5–10 cm, campos del panel sincronizados y medidas visibles al arrastrar; en un archivo aparte (`editorPiso.js`) con prioridad de clic antes que los módulos. Falta decidir si los módulos pegados a la pared se mueven con ella o se quedan (y se marcan en rojo).
 
 ## Decisiones abiertas
 

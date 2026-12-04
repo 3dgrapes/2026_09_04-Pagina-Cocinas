@@ -15,6 +15,8 @@ El usuario puede planear una cocina completa: ve las medidas y el costo de lo qu
 | Mejora de GUI general | #14 | #23 | Completada |
 | Plantillas de piso y paredes opcionales | #20 | #25 | Completada |
 | Mejorar el arrastre, posicionamiento y snapping de los módulos | #26 | #27 | Completada |
+| Iluminación, sombras y modo de calidad | #30 | #31 | Completada |
+| Pantalla de carga | #24 | #32 | Completada |
 
 Además del alcance comprometido, el sprint incluyó:
 
@@ -57,6 +59,19 @@ Además del alcance comprometido, el sprint incluyó:
 - **Snap a las paredes:** la espalda de un módulo se pega a la pared si está a menos de 15 cm y casi derecha (±30°). En un rincón también se pega el costado, así que el esquinero entra justo en la esquina. Funciona aunque las paredes estén ocultas: el borde del piso cuenta como pared. Si hay un módulo vecino con el cual unirse, gana el vecino.
 - **Guías de alineación**, como en Google Docs: si un borde o el centro del módulo queda a menos de 5 cm del borde o centro de otro, se "imanta" a esa línea y aparece una guía magenta. El módulo se suelta de la línea al seguir moviendo el mouse. Si hay silueta verde, las guías se ocultan para no saturar la vista.
 
+### Iluminación, sombras y modo de calidad
+
+- **Iluminación más natural:** tone mapping (`NeutralToneMapping`), que evita que las zonas claras se "quemen", y menos luz ambiental, para que las caras de los gabinetes se distingan.
+- **Madera mate:** la textura de la madera la hacía ver barnizada y muy brillante (rugosidad 0.32); se ajusta a 0.65 al cargar el modelo.
+- **Sombras de los gabinetes sobre el piso.** Solo se recalculan cuando algo cambia (agregar, mover, girar, borrar o cambiar el piso): girar la cámara no cuesta nada.
+- **Interruptor "Alta calidad"** en el panel del piso: apagado quita las sombras y baja la resolución, para computadoras lentas.
+
+### Pantalla de carga
+
+- Cubre la página desde el primer instante, con una barra de progreso según los bytes descargados (los modelos suman unos 16 MB).
+- Si un modelo no carga, se dice cuál y se ofrece reintentar o continuar sin él; los que fallan no aparecen en el catálogo. Antes, si un modelo fallaba, no aparecía ningún botón ni mensaje.
+- Si en 20 segundos la carga ni siquiera empezó, se avisa al usuario que revise su conexión.
+
 ## Demo
 
 ### Cómo ejecutarla
@@ -78,6 +93,8 @@ Abrir `http://localhost:8080` en el navegador.
 6. Mover un gabinete suelto a la altura de otro: aparecen las guías magenta.
 7. Encimar dos gabinetes: se ponen rojos y aparece el aviso.
 8. Revisar el panel de presupuesto, eliminar un módulo y ver cómo cambia el total.
+9. Mover un gabinete y observar cómo lo sigue su sombra; apagar "Alta calidad" y ver que desaparecen las sombras.
+10. En las herramientas del navegador (F12 → Network), simular una conexión lenta y recargar: se ve la pantalla de carga avanzar. Bloquear un modelo y recargar: aparece el error con las opciones.
 
 ## Problemas encontrados y cómo se resolvieron
 
@@ -90,6 +107,8 @@ Abrir `http://localhost:8080` en el navegador.
 | Un módulo dentro de una cocina con paredes podía perderse detrás de ellas | Se permitía soltar módulos fuera del piso | El arrastre ya no deja salir a los módulos: si el punto no cabe, avanza por separado en cada eje (búsqueda binaria) hasta topar |
 | Dos gabinetes unidos lado a lado contaban como encimados | Al unirse se tocan justo en la orilla | Encoger 5 mm las huellas antes de compararlas |
 | El snap a la pared podía dejar un módulo a unos centímetros de su vecino | Se pegaba a la pared aunque hubiera un vecino ya pegado a ella | La unión entre módulos tiene prioridad sobre la pared |
+| Los gabinetes se veían demasiado brillantes | La textura de rugosidad de la madera promedia 0.32 (barnizada), y en glTF no se puede subir desde Blender: la rugosidad final es factor × textura y el factor no pasa de 1 | Al cargar el modelo se quita esa textura y se fija la rugosidad en 0.65 |
+| Si un modelo fallaba, no aparecía ningún botón del catálogo | `Promise.all` se detiene con el primer error y no dice qué sí cargó | `Promise.allSettled` espera a todos y reporta cuáles fallaron |
 
 ## Decisiones técnicas
 
@@ -98,13 +117,13 @@ Abrir `http://localhost:8080` en el navegador.
 - **El snap a la pared usa la huella, no anclajes:** la espalda es el lado de atrás de la huella. Funciona con cualquier módulo, incluido el esquinero, que no tiene `Snap_B`.
 - **El piso es un contorno:** cada plantilla devuelve las esquinas del piso en orden. A partir de ellas se dibuja el piso, se construyen las paredes, se revisan los límites y se calcula el snap a la pared. Agregar una forma nueva es agregar una entrada a `PLANTILLAS`.
 - **El imán de las guías corrige la posición que pide el mouse, no la actual del módulo:** así se queda pegado a la línea mientras el mouse no se aleje más de 5 cm, y se suelta solo al seguir moviéndolo.
+- **Sombras "congeladas":** el mapa de sombras se recalcula solo cuando la escena cambia (`shadowMap.autoUpdate = false`), no en cada cuadro. Sin post-procesado ni luces extra, para que la página funcione en computadoras modestas.
 - **Un color por significado:** rojo = posición no válida, naranja = selección, azul = hover, gris = arrastre, verde = silueta de snap, magenta = guías, blanco = cotas de pared.
 
 ## Pendientes y mejoras para el siguiente sprint
 
 | Historia del backlog | Historia o mejora | Prioridad |
 |---|---|---|
-| — | Mostrar "Cargando..." mientras se cargan los modelos y avisar si un modelo falla | Alta |
 | — | Reemplazar los precios de ejemplo por los precios reales del negocio | Alta |
 | — | Cambiar el título de la página ("Visor de cocina - punto de partida") | Baja |
 | — | Jalar las paredes del piso con el mouse en lugar de escribir las medidas | Media |

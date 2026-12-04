@@ -35,3 +35,5 @@ La aplicación carga Three.js y Bootstrap desde un CDN, por lo que necesita cone
 | Mejora de la interfaz | #14 | #23 |
 | Plantillas de piso y paredes | #20 | #25 |
 | Mejoras de arrastre y snapping | #26 | #27 |
+| Iluminación, sombras y modo de calidad | #30 | #31 |
+| Pantalla de carga | #24 | #32 |
