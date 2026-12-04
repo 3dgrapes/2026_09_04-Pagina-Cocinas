@@ -108,6 +108,7 @@
     import { buscarLugarLibre } from './js/colocacion.js';
     import { crearGizmoRotacion } from './js/gizmoRotacion.js';
     import { crearCotas } from './js/cotas.js';
+    import { crearSilueta } from './js/silueta.js';
     import { crearPresupuesto } from './js/presupuesto.js';
 
     // Setup ---------------------------------------------------------------------------------------------------------------
@@ -168,6 +169,7 @@
       orbit: controls,
       piso,
       gizmo,
+      silueta: crearSilueta(scene), // caja verde: dónde quedará el módulo si se une a otro
       // Aviso rojo: módulos fuera del piso (tras achicarlo) y módulos encimados
       alCambiarEstado: ({ fuera, traslapados }) => {
         const partes = [];

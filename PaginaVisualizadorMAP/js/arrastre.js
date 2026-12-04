@@ -49,7 +49,8 @@ function aplicarEmissive(objeto, color) {
 
 // alCambiarEstado({ fuera, traslapados }): cuántos módulos hay fuera del piso y cuántos encimados (para el aviso rojo)
 // alCambiarEscena(): algo se movió, giró, borró o se (de)seleccionó (para recalcular las cotas)
-export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, alCambiarEstado, alCambiarEscena }) {
+// silueta: la caja verde que muestra dónde quedará el módulo si se une a otro (silueta.js)
+export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, silueta, alCambiarEstado, alCambiarEscena }) {
   const canvas = renderer.domElement;
   const raycaster = new THREE.Raycaster();
   const puntero = new THREE.Vector2();
@@ -216,7 +217,7 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
   }
 
   // Snapping --------------------------------------------------------------------------
-  // Al soltar un módulo, busca el par de anclajes (uno suyo y uno de otro módulo) que:
+  // Para un módulo que se arrastra o gira, busca el par de anclajes (uno suyo y uno de otro módulo) que:
   //   1. estén a menos de UMBRAL_SNAP de distancia, y
   //   2. se miren casi de frente (con un error de hasta TOLERANCIA_GIRO).
   // De todos los pares válidos se queda con el más cercano. Luego:
@@ -224,7 +225,11 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
   //   b. lo desplaza para que los dos anclajes coincidan en el mismo punto.
   // El otro módulo nunca se mueve; solo se acomoda el que se soltó.
   // Si la unión dejaría al módulo fuera del piso, no se hace.
-  function intentarSnap(moduloActivo) {
+  //
+  // calcularSnap NO mueve el módulo: solo dice dónde quedaría ({ posicion, giro }) o null.
+  // Así sirve para dos cosas: la silueta verde mientras se arrastra, y aplicarSnap al soltar.
+  // Como las dos usan el mismo cálculo, lo que muestra la silueta es exactamente lo que pasa al soltar.
+  function calcularSnap(moduloActivo) {
     const activo = moduloActivo.userData.modulo; // la instancia de ModuloGabinete
     const posA = new THREE.Vector3();
     const posB = new THREE.Vector3();
@@ -259,9 +264,9 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
       }
     }
 
-    if (!mejor) return; // nada cerca: el módulo se queda donde se soltó
+    if (!mejor) return null; // nada cerca: no hay unión
 
-    // Se guarda cómo estaba, por si la unión lo saca del piso y hay que deshacerla
+    // Para saber dónde quedaría, se mueve el módulo "de prueba" y al final se regresa como estaba
     const posicionAntes = moduloActivo.position.clone();
     const giroAntes = moduloActivo.rotation.y;
 
@@ -275,10 +280,30 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
     moduloActivo.position.add(posB.sub(posA)); // mueve el módulo lo que separa a los dos anclajes
 
     // Ejemplo: un vecino pegado a la pared con su anclaje hacia la pared. Unirse ahí sacaría al módulo.
-    if (estaFuera(moduloActivo) && !moduloActivo.userData.fueraDeLimites) {
-      moduloActivo.position.copy(posicionAntes);
-      moduloActivo.rotation.y = giroAntes;
-    }
+    const sale = estaFuera(moduloActivo) && !moduloActivo.userData.fueraDeLimites;
+    const resultado = sale ? null : { posicion: moduloActivo.position.clone(), giro: moduloActivo.rotation.y };
+
+    // Regresa el módulo a donde estaba
+    moduloActivo.position.copy(posicionAntes);
+    moduloActivo.rotation.y = giroAntes;
+    moduloActivo.updateMatrixWorld(true);
+    return resultado;
+  }
+
+  // Al soltar: si hay unión, el módulo se va a donde marcaba la silueta
+  function aplicarSnap(moduloActivo) {
+    silueta.ocultar();
+    const snap = calcularSnap(moduloActivo);
+    if (!snap) return;
+    moduloActivo.position.copy(snap.posicion);
+    moduloActivo.rotation.y = snap.giro;
+  }
+
+  // Durante el arrastre o el giro: muestra u oculta la silueta según haya unión o no
+  function actualizarSilueta(moduloActivo) {
+    const snap = calcularSnap(moduloActivo);
+    if (snap) silueta.mostrar(moduloActivo.userData.modulo, snap.posicion, snap.giro);
+    else silueta.ocultar();
   }
 
   // Eventos de puntero ----------------------------------------------------------------
@@ -325,6 +350,7 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
         // (Si ya estaba fuera antes, sí se deja girar, para poder acomodarlo.)
         if (estaFuera(rotando) && !rotando.userData.fueraDeLimites) rotando.rotation.y = anterior;
         revisarTodos();
+        actualizarSilueta(rotando); // ¿con este giro ya se uniría a algo?
       }
       return;
     }
@@ -338,6 +364,7 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
         const z = THREE.MathUtils.clamp(puntoPiso.z + offset.z, l.min.z - MARGEN_ARRASTRE, l.max.z + MARGEN_ARRASTRE);
         moverDentro(arrastrando, x, z);
         revisarTodos();
+        actualizarSilueta(arrastrando); // ¿si se suelta aquí, se une a algo?
       }
       return;
     }
@@ -363,7 +390,7 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
       const modulo = rotando;
       rotando = null;
       orbit.enabled = true;
-      intentarSnap(modulo);  // si quedó junto a otro, se termina de alinear
+      aplicarSnap(modulo);   // si quedó junto a otro, se termina de alinear
       revisarTodos();        // vuelve a su color normal (o rojo si quedó encimado)
       canvas.style.cursor = 'grab';
       return;
@@ -373,7 +400,7 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, a
       const modulo = arrastrando;
       arrastrando = null;
       orbit.enabled = true;
-      intentarSnap(modulo);
+      aplicarSnap(modulo);
       hover = modulo;
       revisarTodos(); // el snap pudo moverlo, se vuelve a revisar
       canvas.style.cursor = 'grab';
