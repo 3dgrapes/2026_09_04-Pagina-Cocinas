@@ -80,6 +80,7 @@ export function crearPiso(scene) {
   scene.add(paredes);
 
   let contorno = [];
+  let bordes = [];   // un borde por pared: { x1, z1, x2, z2, largo, nx, nz } (n = hacia dentro)
   const limites = new THREE.Box3();
   let alturaParedes = 2.4;
   let conParedes = false;
@@ -103,8 +104,26 @@ export function crearPiso(scene) {
     limites.makeEmpty();
     for (const [x, z] of contorno) limites.expandByPoint(new THREE.Vector3(x, 0, z));
 
+    calcularBordes();
     construirParedes();
     return true;
+  }
+
+  // Un borde por cada lado del contorno, con la dirección que apunta hacia DENTRO del cuarto (nx, nz).
+  // Lo usan las paredes (para mirar hacia dentro) y el snap a paredes de arrastre.js
+  function calcularBordes() {
+    bordes = contorno.map(([x1, z1], i) => {
+      const [x2, z2] = contorno[(i + 1) % contorno.length]; // el último borde cierra con el primero
+      const largo = Math.hypot(x2 - x1, z2 - z1);
+
+      // Hacia dónde está el interior: una de las dos perpendiculares al borde.
+      // Se prueba un punto un poco hacia un lado; si no queda dentro, es el otro lado.
+      let nx = -(z2 - z1) / largo;
+      let nz = (x2 - x1) / largo;
+      if (!puntoDentro((x1 + x2) / 2 + nx * 0.01, (z1 + z2) / 2 + nz * 0.01, contorno)) { nx = -nx; nz = -nz; }
+
+      return { x1, z1, x2, z2, largo, nx, nz };
+    });
   }
 
   // Una pared (plano) por cada borde del contorno
@@ -112,23 +131,11 @@ export function crearPiso(scene) {
     for (const pared of paredes.children) pared.geometry.dispose();
     paredes.clear();
 
-    for (let i = 0; i < contorno.length; i++) {
-      const [x1, z1] = contorno[i];
-      const [x2, z2] = contorno[(i + 1) % contorno.length]; // el último borde cierra con el primero
-      const largo = Math.hypot(x2 - x1, z2 - z1);
-      const centroX = (x1 + x2) / 2;
-      const centroZ = (z1 + z2) / 2;
-
-      // Hacia dónde está el interior: una de las dos perpendiculares al borde.
-      // Se prueba un punto un poco hacia un lado; si no queda dentro, es el otro lado.
-      let nx = -(z2 - z1) / largo;
-      let nz = (x2 - x1) / largo;
-      if (!puntoDentro(centroX + nx * 0.01, centroZ + nz * 0.01, contorno)) { nx = -nx; nz = -nz; }
-
-      const pared = new THREE.Mesh(new THREE.PlaneGeometry(largo, alturaParedes), materialPared);
-      pared.position.set(centroX, alturaParedes / 2, centroZ);
+    for (const b of bordes) {
+      const pared = new THREE.Mesh(new THREE.PlaneGeometry(b.largo, alturaParedes), materialPared);
+      pared.position.set((b.x1 + b.x2) / 2, alturaParedes / 2, (b.z1 + b.z2) / 2);
       // Un plano mira a +Z; se gira para que mire al interior (mismo criterio que rotation.y de los módulos)
-      pared.rotation.y = Math.atan2(nx, nz);
+      pared.rotation.y = Math.atan2(b.nx, b.nz);
       paredes.add(pared);
     }
     paredes.visible = conParedes;
@@ -175,5 +182,8 @@ export function crearPiso(scene) {
     });
   }
 
-  return { mesh, configurar, mostrarParedes, cambiarAlturaParedes, obtenerLimites, contieneHuella };
+  return {
+    mesh, configurar, mostrarParedes, cambiarAlturaParedes, obtenerLimites, contieneHuella,
+    obtenerBordes: () => bordes
+  };
 }

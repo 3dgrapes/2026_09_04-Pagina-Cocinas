@@ -217,19 +217,49 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, s
   }
 
   // Snapping --------------------------------------------------------------------------
-  // Para un módulo que se arrastra o gira, busca el par de anclajes (uno suyo y uno de otro módulo) que:
-  //   1. estén a menos de UMBRAL_SNAP de distancia, y
-  //   2. se miren casi de frente (con un error de hasta TOLERANCIA_GIRO).
-  // De todos los pares válidos se queda con el más cercano. Luego:
-  //   a. gira el módulo lo justo para que los anclajes queden exactamente frente a frente, y
-  //   b. lo desplaza para que los dos anclajes coincidan en el mismo punto.
-  // El otro módulo nunca se mueve; solo se acomoda el que se soltó.
-  // Si la unión dejaría al módulo fuera del piso, no se hace.
+  // Hay dos tipos de unión. Cada uno propone dónde quedaría el módulo ({ posicion, giro }) o null:
+  //   1. snapEntreModulos: anclaje con anclaje de otro módulo (lado a lado, espalda con espalda, esquinero).
+  //   2. snapAPared: la espalda contra una pared (y, en un rincón, también un costado).
+  // Gana la unión entre módulos: si el vecino ya está pegado a la pared, unirse a él deja al
+  // módulo también contra la pared Y junto al vecino. Si ganara la pared, podría quedar a unos cm del vecino.
+  // Una propuesta que sacaría al módulo del piso se descarta.
   //
   // calcularSnap NO mueve el módulo: solo dice dónde quedaría ({ posicion, giro }) o null.
   // Así sirve para dos cosas: la silueta verde mientras se arrastra, y aplicarSnap al soltar.
   // Como las dos usan el mismo cálculo, lo que muestra la silueta es exactamente lo que pasa al soltar.
   function calcularSnap(moduloActivo) {
+    const entreModulos = snapEntreModulos(moduloActivo);
+    if (entreModulos && cabeEn(moduloActivo, entreModulos)) return entreModulos;
+
+    const aPared = snapAPared(moduloActivo);
+    if (aPared && cabeEn(moduloActivo, aPared)) return aPared;
+
+    return null;
+  }
+
+  // ¿El módulo cabría en el piso con esa posición y giro? Se prueba y se regresa como estaba.
+  // Ejemplo de por qué hace falta: un vecino pegado a la pared con su anclaje hacia la pared;
+  // unirse ahí sacaría al módulo. (Si ya estaba fuera, porque se achicó el piso, se acepta.)
+  function cabeEn(modulo, { posicion, giro }) {
+    if (modulo.userData.fueraDeLimites) return true;
+    const posicionAntes = modulo.position.clone();
+    const giroAntes = modulo.rotation.y;
+    modulo.position.copy(posicion);
+    modulo.rotation.y = giro;
+    const cabe = !estaFuera(modulo);
+    modulo.position.copy(posicionAntes);
+    modulo.rotation.y = giroAntes;
+    return cabe;
+  }
+
+  // 1. Entre módulos. Busca el par de anclajes (uno suyo y uno de otro módulo) que:
+  //   a. estén a menos de UMBRAL_SNAP de distancia, y
+  //   b. se miren casi de frente (con un error de hasta TOLERANCIA_GIRO).
+  // De todos los pares válidos se queda con el más cercano, y calcula dónde quedaría el módulo si:
+  //   - se gira lo justo para que los anclajes queden exactamente frente a frente, y
+  //   - se desplaza para que los dos anclajes coincidan en el mismo punto.
+  // El otro módulo nunca se mueve; solo se acomoda el que se arrastra.
+  function snapEntreModulos(moduloActivo) {
     const activo = moduloActivo.userData.modulo; // la instancia de ModuloGabinete
     const posA = new THREE.Vector3();
     const posB = new THREE.Vector3();
@@ -279,15 +309,84 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, s
     mejor.anchorB.objeto.getWorldPosition(posB);
     moduloActivo.position.add(posB.sub(posA)); // mueve el módulo lo que separa a los dos anclajes
 
-    // Ejemplo: un vecino pegado a la pared con su anclaje hacia la pared. Unirse ahí sacaría al módulo.
-    const sale = estaFuera(moduloActivo) && !moduloActivo.userData.fueraDeLimites;
-    const resultado = sale ? null : { posicion: moduloActivo.position.clone(), giro: moduloActivo.rotation.y };
+    const resultado = { posicion: moduloActivo.position.clone(), giro: moduloActivo.rotation.y };
 
     // Regresa el módulo a donde estaba
     moduloActivo.position.copy(posicionAntes);
     moduloActivo.rotation.y = giroAntes;
     moduloActivo.updateMatrixWorld(true);
     return resultado;
+  }
+
+  // Distancia de un punto (x, z) a la línea de un borde, medida hacia DENTRO del cuarto
+  function distanciaABorde(x, z, b) {
+    return (x - b.x1) * b.nx + (z - b.z1) * b.nz;
+  }
+
+  // ¿El punto (x, z) queda frente a este tramo de pared? (y no frente a la prolongación de su línea)
+  function frenteAlBorde(x, z, b) {
+    const t = ((x - b.x1) * (b.x2 - b.x1) + (z - b.z1) * (b.z2 - b.z1)) / b.largo; // 0 = inicio, largo = fin
+    return t >= 0 && t <= b.largo;
+  }
+
+  // 2. Contra la pared. No usa anclajes, sino la huella: la espalda es su lado de atrás.
+  //   a. Busca la pared más cercana a la espalda (a menos de UMBRAL_SNAP) a la que la espalda
+  //      mire casi de frente (error de hasta TOLERANCIA_GIRO).
+  //   b. Gira el módulo para que la espalda quede paralela y lo empuja hasta tocarla.
+  //   c. Rincón: si además un costado queda cerca de otra pared, lo desliza hasta tocarla también.
+  //      Así el esquinero entra justo en la esquina del cuarto.
+  // Funciona aunque las paredes estén ocultas: el borde del piso cuenta como pared.
+  function snapAPared(moduloActivo) {
+    const { dimensiones } = moduloActivo.userData.modulo;
+    const pos = moduloActivo.position;
+    const bordes = piso.obtenerBordes();
+
+    // a. La pared para la espalda
+    let mejor = null; // { borde, giro, hueco }
+    for (const b of bordes) {
+      // La espalda mira hacia giro + π; la pared está hacia -n (n apunta hacia dentro)
+      const correccion = diferenciaAngulo(Math.atan2(-b.nx, -b.nz), moduloActivo.rotation.y + Math.PI);
+      if (Math.abs(correccion) > TOLERANCIA_GIRO) continue; // la espalda no mira a esta pared
+      if (!frenteAlBorde(pos.x, pos.z, b)) continue;
+
+      // El giro es alrededor del centro, así que el centro no se mueve: ya girada, la espalda
+      // queda a medio fondo del centro. "hueco" = espacio entre la espalda y la pared
+      const hueco = distanciaABorde(pos.x, pos.z, b) - dimensiones.z / 2;
+      if (Math.abs(hueco) >= UMBRAL_SNAP) continue;
+
+      if (!mejor || Math.abs(hueco) < Math.abs(mejor.hueco)) {
+        mejor = { borde: b, giro: moduloActivo.rotation.y + correccion, hueco };
+      }
+    }
+    if (!mejor) return null;
+
+    // b. Empujar hasta la pared: se mueve "hueco" en dirección contraria a n
+    const posicion = pos.clone();
+    posicion.x -= mejor.borde.nx * mejor.hueco;
+    posicion.z -= mejor.borde.nz * mejor.hueco;
+
+    // c. Rincón. Hacia dónde da cada costado ya girado: derecha = (cos g, -sin g), izquierda = al revés
+    const derechaX = Math.cos(mejor.giro);
+    const derechaZ = -Math.sin(mejor.giro);
+    let costado = null; // { borde, hueco }
+    for (const lado of [1, -1]) { // 1 = costado derecho, -1 = costado izquierdo
+      for (const b of bordes) {
+        if (b === mejor.borde) continue;
+        // El costado debe mirar justo hacia la pared (ya está girado exacto, así que casi -1)
+        if (derechaX * lado * b.nx + derechaZ * lado * b.nz > -0.99) continue;
+        if (!frenteAlBorde(posicion.x, posicion.z, b)) continue;
+
+        const hueco = distanciaABorde(posicion.x, posicion.z, b) - dimensiones.x / 2;
+        if (Math.abs(hueco) >= UMBRAL_SNAP) continue;
+        if (!costado || Math.abs(hueco) < Math.abs(costado.hueco)) costado = { borde: b, hueco };
+      }
+    }
+    if (costado) {
+      posicion.x -= costado.borde.nx * costado.hueco;
+      posicion.z -= costado.borde.nz * costado.hueco;
+    }
+
+    return { posicion, giro: mejor.giro };
   }
 
   // Al soltar: si hay unión, el módulo se va a donde marcaba la silueta
