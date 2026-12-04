@@ -111,6 +111,7 @@
     import { crearSilueta } from './js/silueta.js';
     import { crearGuias } from './js/guias.js';
     import { crearPresupuesto } from './js/presupuesto.js';
+    import { crearSombras } from './js/sombras.js';
 
     // Setup ---------------------------------------------------------------------------------------------------------------
 
@@ -163,6 +164,9 @@
     const piso = crearPiso(scene);
     piso.configurar({ plantilla: 'rectangulo', ancho: 10, fondo: 10, brazo: 3 });
 
+    // Sombras de los módulos sobre el piso; solo se recalculan cuando algo cambia
+    const sombras = crearSombras({ renderer, luz: luzDireccional, piso });
+
     const ModulosEnEscena = [];
     
     const aviso = document.getElementById('aviso');
@@ -194,6 +198,7 @@
       alCambiarEscena: () => {
         cotas.recalcular(arrastre.obtenerSeleccionado());
         presupuesto.actualizar(); // se agregó o borró un módulo (o solo se movió: no cambia nada)
+        sombras.actualizar();     // algo se movió, giró o borró: la sombra cambia
       }
     });
     const limites = limitarCamara({ controls, camera, piso });
@@ -220,6 +225,7 @@
       }
 
       modulo.mesh.position.copy(lugar);
+      sombras.agregarModulo(modulo.mesh);
       scene.add(modulo.mesh);
       ModulosEnEscena.push(modulo.mesh);
       arrastre.revisarTodos();
@@ -310,6 +316,7 @@
         return;
       }
       limites.actualizar();
+      sombras.ajustarAlPiso(); // la zona con sombra sigue al tamaño del piso
       arrastre.revisarTodos(); // algún módulo pudo quedar fuera
     }
     selectPlantilla.addEventListener('change', cambiarPiso);
