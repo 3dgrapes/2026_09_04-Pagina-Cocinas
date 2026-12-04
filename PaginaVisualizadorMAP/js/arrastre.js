@@ -6,6 +6,8 @@ const TOLERANCIA = 0.001;    // evita falsos "fuera" por redondeo cuando el mód
 const HOLGURA_TRASLAPE = 0.005; // 5 mm: dos módulos unidos se tocan justo en la orilla, y eso no es traslape
 const MARGEN_ARRASTRE = 1;   // solo para un módulo que YA estaba fuera (p. ej. tras achicar el piso): hasta dónde sigue al cursor
 const PASOS_BUSQUEDA = 12;   // al topar con una pared, cuántas veces se parte el tramo a la mitad (1/4096 del tramo)
+const UMBRAL_GUIA = 0.10;    // a menos de 5 cm de alinearse con otro módulo, se "imanta" a la alineación
+const TOLERANCIA_GUIA = 0.001; // 1 mm: a menos de esto, dos bordes cuentan como alineados (se dibuja la guía)
 const COLOR = { normal: 0x000000, hover: 0x2255aa, arrastre: 0xaaaaaa, error: 0xff0000 };
 const PASO_ROTACION = THREE.MathUtils.degToRad(5); // la rotación avanza de 5 en 5 grados
 const UMBRAL_CLIC = 5;       // píxeles: si el mouse se movió menos, fue un clic y no un giro de cámara
@@ -49,8 +51,30 @@ function aplicarEmissive(objeto, color) {
 
 // alCambiarEstado({ fuera, traslapados }): cuántos módulos hay fuera del piso y cuántos encimados (para el aviso rojo)
 // alCambiarEscena(): algo se movió, giró, borró o se (de)seleccionó (para recalcular las cotas)
+// ¿El módulo está derecho respecto a los ejes (girado 0°, 90°, 180° o 270°)?
+// Solo esos se alinean: la "caja" de un módulo girado 35° no coincide con sus caras.
+function alineadoAEjes(modulo) {
+  const cuartos = modulo.rotation.y / (Math.PI / 2);
+  return Math.abs(cuartos - Math.round(cuartos)) < 0.001;
+}
+
+// Los 3 valores que se pueden alinear en cada eje: borde menor, centro y borde mayor de la huella
+function lineasDe(modulo) {
+  const esquinas = modulo.userData.modulo.esquinasHuella();
+  const xs = esquinas.map((p) => p.x);
+  const zs = esquinas.map((p) => p.z);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minZ = Math.min(...zs), maxZ = Math.max(...zs);
+  return {
+    x: [minX, (minX + maxX) / 2, maxX],
+    z: [minZ, (minZ + maxZ) / 2, maxZ],
+    minX, maxX, minZ, maxZ
+  };
+}
+
 // silueta: la caja verde que muestra dónde quedará el módulo si se une a otro (silueta.js)
-export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, silueta, alCambiarEstado, alCambiarEscena }) {
+// guias: las líneas magenta de alineación con otros módulos (guias.js)
+export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, silueta, guias, alCambiarEstado, alCambiarEscena }) {
   const canvas = renderer.domElement;
   const raycaster = new THREE.Raycaster();
   const puntero = new THREE.Vector2();
@@ -403,6 +427,74 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, s
     const snap = calcularSnap(moduloActivo);
     if (snap) silueta.mostrar(moduloActivo.userData.modulo, snap.posicion, snap.giro);
     else silueta.ocultar();
+    return snap !== null;
+  }
+
+  // Guías de alineación ---------------------------------------------------------------
+  // "Imán": recibe a dónde quiere ir el módulo (x, z) y, si uno de sus bordes o su centro queda a
+  // menos de UMBRAL_GUIA del borde o centro de otro módulo, corrige x o z para que coincidan.
+  // Se aplica a la posición que pide el mouse (no a la actual): así el módulo se queda "pegado"
+  // mientras el mouse no se aleje más de UMBRAL_GUIA, y se suelta solo al seguir moviéndolo.
+  function alinearConVecinos(moduloActivo, x, z) {
+    if (!alineadoAEjes(moduloActivo)) return { x, z };
+
+    // Bordes y centro del módulo medidos desde su centro (no cambian mientras se arrastra)
+    const propias = lineasDe(moduloActivo);
+    const desdeCentro = {
+      x: propias.x.map((v) => v - moduloActivo.position.x),
+      z: propias.z.map((v) => v - moduloActivo.position.z)
+    };
+
+    // Por cada eje, la corrección más chica que alinea algo
+    const correccion = { x: null, z: null };
+    const deseado = { x, z };
+    for (const otro of modulos) {
+      if (otro === moduloActivo || !alineadoAEjes(otro)) continue;
+      const ajenas = lineasDe(otro);
+      for (const eje of ['x', 'z']) {
+        for (const valorOtro of ajenas[eje]) {
+          for (const d of desdeCentro[eje]) {
+            const c = valorOtro - (deseado[eje] + d);
+            if (Math.abs(c) < UMBRAL_GUIA && (correccion[eje] === null || Math.abs(c) < Math.abs(correccion[eje]))) {
+              correccion[eje] = c;
+            }
+          }
+        }
+      }
+    }
+    return { x: x + (correccion.x ?? 0), z: z + (correccion.z ?? 0) };
+  }
+
+  // Qué guías dibujar con el módulo donde quedó (pudo topar con una pared y no alinearse).
+  // Una guía por cada borde o centro del módulo que coincide con el de otros módulos; va de punta
+  // a punta de todos los que comparten esa línea.
+  function calcularGuias(moduloActivo) {
+    if (!alineadoAEjes(moduloActivo)) return [];
+    const propias = lineasDe(moduloActivo);
+    const otras = modulos.filter((m) => m !== moduloActivo && alineadoAEjes(m)).map(lineasDe);
+
+    const resultado = [];
+    for (const valor of propias.x) {
+      // Guía vertical (a lo largo de z) en x = valor
+      const alineados = otras.filter((o) => o.x.some((v) => Math.abs(v - valor) < TOLERANCIA_GUIA));
+      if (alineados.length === 0) continue;
+      const todos = [propias, ...alineados];
+      resultado.push({
+        x1: valor, z1: Math.min(...todos.map((o) => o.minZ)),
+        x2: valor, z2: Math.max(...todos.map((o) => o.maxZ))
+      });
+    }
+    for (const valor of propias.z) {
+      // Guía horizontal (a lo largo de x) en z = valor
+      const alineados = otras.filter((o) => o.z.some((v) => Math.abs(v - valor) < TOLERANCIA_GUIA));
+      if (alineados.length === 0) continue;
+      const todos = [propias, ...alineados];
+      resultado.push({
+        x1: Math.min(...todos.map((o) => o.minX)), z1: valor,
+        x2: Math.max(...todos.map((o) => o.maxX)), z2: valor
+      });
+    }
+    return resultado;
   }
 
   // Eventos de puntero ----------------------------------------------------------------
@@ -461,9 +553,13 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, s
         const l = piso.obtenerLimites();
         const x = THREE.MathUtils.clamp(puntoPiso.x + offset.x, l.min.x - MARGEN_ARRASTRE, l.max.x + MARGEN_ARRASTRE);
         const z = THREE.MathUtils.clamp(puntoPiso.z + offset.z, l.min.z - MARGEN_ARRASTRE, l.max.z + MARGEN_ARRASTRE);
-        moverDentro(arrastrando, x, z);
+        const alineado = alinearConVecinos(arrastrando, x, z); // el "imán" de las guías
+        moverDentro(arrastrando, alineado.x, alineado.z);
         revisarTodos();
-        actualizarSilueta(arrastrando); // ¿si se suelta aquí, se une a algo?
+        // ¿Si se suelta aquí, se une a algo? Si sí, la silueta basta: las guías se ocultan para no saturar
+        const hayUnion = actualizarSilueta(arrastrando);
+        if (hayUnion) guias.ocultar();
+        else guias.mostrar(calcularGuias(arrastrando));
       }
       return;
     }
@@ -499,6 +595,7 @@ export function crearArrastre({ modulos, camera, renderer, orbit, piso, gizmo, s
       const modulo = arrastrando;
       arrastrando = null;
       orbit.enabled = true;
+      guias.ocultar();
       aplicarSnap(modulo);
       hover = modulo;
       revisarTodos(); // el snap pudo moverlo, se vuelve a revisar
