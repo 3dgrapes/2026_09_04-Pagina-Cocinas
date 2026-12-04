@@ -9,3 +9,6 @@
 - [Sprint 2](sprint-2/)
 - [Demo y mejoras](sprint-2/Sprint2.md)
 
+- [Sprint 3](sprint-3/)
+- [Demo y mejoras](sprint-3/Sprint3.md)
+

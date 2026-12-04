@@ -13,6 +13,7 @@ Idioma de trabajo: español. Responde y comenta el código en español.
 ## Stack
 
 - **Three.js 0.184** por CDN con `importmap` en `index.html` (sin bundler, sin npm). Las dos líneas del importmap (`three` y `three/addons/`) deben llevar siempre la misma versión.
+- **Bootstrap 5.3.3** por CDN (jsdelivr), tema oscuro (`data-bs-theme="dark"`). Los estilos propios van en `css/estilos.css`, que se carga después de Bootstrap; nada de estilos en línea en el HTML. El JS de Bootstrap se usa solo para los toasts.
 - **Blender → GLB** (glTF 2.0). FBX se descartó por sus referencias de texturas frágiles.
 - **Docker** con `nginx:alpine` sirviendo la carpeta estática.
 - **VS Code + Live Server** para desarrollar. Hay que abrir la página por `http://`, nunca con doble clic (`file://`), porque falla la carga de modelos.
@@ -22,17 +23,21 @@ Idioma de trabajo: español. Responde y comenta el código en español.
 
 ```
 Dockerfile, .dockerignore, .gitignore, README.md
-docs/                       documentación (docs/sprint-1/, docs/sprint-2/Sprint2.md)
+docs/                       documentación (sprint-1/, sprint-2/Sprint2.md, sprint-3/Sprint3.md)
 PaginaVisualizadorMAP/      la aplicación (es lo único que copia el Dockerfile)
-  index.html                orquesta: escena, cámara, luces, botones, teclado (Supr, Esc)
+  index.html                orquesta: escena, cámara, luces, paneles, toasts, teclado (Supr, Esc)
+  css/estilos.css           estilos propios (paneles, etiquetas de cotas y del gizmo, presupuesto)
   js/
-    catalogo.js             DEFINICIONES de los tipos de módulo, precarga de GLB, obtenerModelo(tipo)
-    ModuloGabinete.js       clase del módulo (tipo, mesh, dimensiones, anchors con dirección, liberar())
-    arrastre.js             selección, arrastre, rotación, resaltado, límites, snapping, quitar()
+    catalogo.js             DEFINICIONES (tipo, nombre, archivo, precio), precarga de GLB, formatoPrecio
+    ModuloGabinete.js       clase del módulo (tipo, mesh, dimensiones, anchors, esquinasHuella(), liberar())
+    arrastre.js             selección, arrastre, rotación, resaltado, límites, encimados, snapping, guías, quitar()
     gizmoRotacion.js        anillo + esfera + etiqueta de grados del módulo seleccionado
+    silueta.js              caja verde: dónde quedará el módulo si se suelta (snap)
+    guias.js                líneas magenta de alineación entre módulos
     colocacion.js           buscarLugarLibre(): dónde aparece un módulo nuevo
     cotas.js                líneas de medida (ancho de filas unidas y del seleccionado)
-    piso.js                 piso redimensionable
+    presupuesto.js          panel con cantidad, subtotal por tipo y total
+    piso.js                 PLANTILLAS (rectángulo, L, U), contorno, paredes, contieneHuella, obtenerBordes
     camara.js               límites de zoom y paneo según el piso
   models/                   GLB exportados
 @ Modelos/                  solo Gabinetes.blend (+ .blend1); @ Planos/: medidas en JPG
@@ -58,17 +63,25 @@ La imagen guarda una copia de los archivos: tras cambiar código hay que reconst
 - **Los modelos se precargan una vez** y cada módulo nuevo es un `clone()`. Como `clone()` comparte materiales, `ModuloGabinete` **clona los materiales** de cada instancia; si no, el resaltado afecta a todos los módulos del mismo tipo.
 - **Pivote normalizado al cargar:** los modelos de Blender no salieron desde el origen, así que `ModuloGabinete` mete el modelo en un `Group` y lo desplaza para que el origen quede en el centro de la huella y la base en `y = 0`. El `Group` (`modulo.mesh`) es lo que se mueve, se arrastra y se rota. Las dimensiones salen de `Box3`, no se escriben a mano.
 - **Criterio único de ángulos:** 0 = frente (+Z), π/2 = derecha (+X), π = atrás, −π/2 = izquierda; se calcula con `atan2(x, z)`, igual que `rotation.y`. La dirección de algo en el mundo = su ángulo propio + `rotation.y` del módulo.
-- **Anchors de snapping:** Empties `Snap_*` buscados por nombre al crear el módulo (`this.anchors`, cada uno `{ objeto, angulo }`). La dirección de cada anchor se **deduce de la cara en la que está**, no del nombre (el esquinero tiene su `R` en la cara de atrás).
+- **Anchors de snapping:** Empties `Snap_*` buscados por nombre al crear el módulo (`this.anchors`, cada uno `{ objeto, angulo }`). La dirección de cada anchor se **deduce de la cara en la que está**, no del nombre (el esquinero tiene su `R` en la cara del frente).
 - **Snap con rotación:** al soltar (tras arrastrar o rotar), se busca el par de anchors más cercano a menos de `UMBRAL_SNAP` (0.15) que se miren de frente con error ≤ `TOLERANCIA_GIRO` (30°); el módulo se gira lo justo y luego se desplaza. Así se evitan uniones L-L. Solo se mueve el módulo soltado.
+- **Snap en dos niveles** (`calcularSnap`): primero entre módulos (`snapEntreModulos`), luego a la pared (`snapAPared`); gana el vecino, porque unirse a un vecino pegado a la pared deja al módulo también contra la pared. Se descarta una propuesta que sacaría al módulo del piso (`cabeEn`). El snap a pared usa la **huella**, no anchors: la espalda contra el borde más cercano (< 15 cm, ±30°) y, en un rincón, también el costado. Usa los bordes del piso (`piso.obtenerBordes()`, con normal hacia dentro), así que funciona con paredes ocultas.
+- **El snap se calcula sin mover el módulo:** `calcularSnap` prueba la pose y regresa el módulo como estaba. La misma función alimenta la silueta verde (al arrastrar o girar) y el snap al soltar, para que la silueta muestre exactamente lo que pasará.
+- **Guías de alineación:** al arrastrar, si un borde o el centro de la huella queda a < `UMBRAL_GUIA` (5 cm) del borde o centro de otro módulo, se imanta. El imán corrige la posición que **pide el mouse**, no la actual (si no, nunca se soltaría). Las guías se dibujan después de `moverDentro`, con tolerancia de 1 mm, para no mostrar una guía falsa si una pared impidió alinear. Solo módulos derechos (múltiplos de 90°). Si hay silueta, las guías se ocultan.
 - **Selección y rotación:** clic selecciona; el gizmo (anillo naranja + esfera al frente) es un objeto **aparte**, no hijo del módulo, para no alterar su `Box3`. La rotación usa la diferencia de ángulos del mouse alrededor del módulo, redondeada a pasos de 5°. Clic en el vacío sin mover el mouse o Esc deseleccionan.
-- **Box3 exacto:** los chequeos usan `setFromObject(obj, true)` (vértices reales). Sin `true`, un módulo girado (sobre todo el esquinero) tiene una caja inflada y se marca en rojo de más.
+- **Huella en lugar de Box3:** los chequeos de límites, encimados, snap a pared y guías usan `esquinasHuella()` (las 4 esquinas del rectángulo de la huella, girado). Donde aún se usa `Box3` (colocación), va con `setFromObject(obj, true)` (vértices reales); sin `true`, un módulo girado tiene una caja inflada.
+- **Los módulos no pueden salir del piso:** `moverDentro` avanza por separado en x y en z con búsqueda binaria (`avanzarEje`) hasta topar, así que contra una pared el módulo se desliza. Un giro que sacaría una esquina no se aplica. Excepción: un módulo que ya estaba fuera (porque se achicó el piso) se mueve y gira libre para poder regresarlo.
+- **Encimados:** teorema del eje separador sobre las huellas, encogidas 5 mm (`HOLGURA_TRASLAPE`) para que dos módulos unidos no cuenten. `revisarTodos()` recalcula fuera y encimados de **todos** los módulos tras cualquier cambio.
 - **Eliminar:** Supr borra el seleccionado (o el que está bajo el cursor). Se liberan solo materiales: la geometría la comparten las copias del catálogo.
 - **Cotas (ancho):** cada anchor guarda también su `lado` ('L', 'R', 'B', del nombre); en las cotas L es la entrada de una fila y R la salida (en el esquinero, R está en el frente). Dos módulos están unidos si la R de uno está a < 1 cm de la L del otro y se miran de frente. La fila se recorre **a través del esquinero** y se parte en **paredes**; el esquinero pertenece a las dos y ocupa 95 cm en cada una (ej. 202.5 + 95 = 297.5 cm). Un módulo es "esquina" si su R no está opuesta a su L (genérico, sin nombrar al esquinero). Módulos normales se miden **entre `Snap_L` y `Snap_R`** (el `Box3` incluye jaladeras: el gabinete da 65 cm de fondo); esquinas, por su huella. Cotas **al frente** (decisión del usuario): la de pared, blanca, a 30 cm del frente de los módulos normales de esa pared (el esquinero no empuja la línea) y llega hasta la esquina exterior; la individual, naranja, a 12 cm (solo el seleccionado). Medidas en cm. `arrastre.js` avisa con `alCambiarEscena` y `index.html` llama a `cotas.recalcular(seleccionado)`; las etiquetas HTML se reacomodan cada frame.
 - **Lugar libre:** los módulos nuevos se colocan en una cuadrícula de 10 cm, del centro del piso hacia afuera, en la primera posición sin choque de cajas.
 - **Arrastre propio** (no `DragControls`): raycaster contra el plano `y = 0`, para que el módulo siga al cursor sin importar el ángulo de cámara. `DragControls` arrastra sobre un plano perpendicular a la cámara y se desfasaba.
 - **Módulo raíz:** un rayo golpea una malla hija (puerta, jaladera); siempre se sube por los padres hasta el mesh raíz registrado en la lista de módulos.
-- **Estados por color (emissive):** hover azul, arrastre/rotación gris, fuera del piso rojo. El rojo tiene prioridad. No uses rojo para otra cosa. El gizmo de selección es naranja.
-- **El piso es un objeto, no una constante.** Se redimensiona desde la interfaz; el chequeo de "fuera del piso" (`Box3` del módulo contra el piso) y la cámara lo consultan. El tope duro de arrastre (piso + 1 unidad) solo evita perder módulos.
+- **Estados por color (emissive):** hover azul, arrastre/rotación gris, **rojo = posición no válida** (fuera del piso o encimado). El rojo tiene prioridad; no uses rojo para otra cosa. Otros colores ya ocupados: naranja = selección (gizmo, cota individual), verde = silueta de snap, magenta = guías, blanco = cotas de pared. El aviso rojo (`alCambiarEstado({ fuera, traslapados })`) cuenta ambos casos.
+- **El piso es un contorno** (`PLANTILLAS` en `piso.js`, mismo patrón que `DEFINICIONES`): cada plantilla devuelve sus esquinas en orden a partir de ancho, fondo y brazo; `valida()` rechaza medidas imposibles y `configurar()` devuelve false (index.html muestra un toast). Del contorno salen el `ShapeGeometry` (con `(x, -z)` porque se acuesta −90° en X), `contieneHuella` (4 esquinas dentro **y** ninguna esquina del piso dentro de la huella), los bordes con normal hacia dentro y las paredes. La caja `obtenerLimites()` la usan la cámara, la colocación y el tope de arrastre.
+- **Paredes visibles solo por dentro:** un `PlaneGeometry` por borde, material `FrontSide`, girado para mirar hacia dentro. Desde afuera no se dibuja, así que las paredes entre la cámara y la cocina desaparecen solas. Son opcionales y con altura configurable.
+- **Interfaz:** Bootstrap (tarjetas, list-group para el catálogo, toast para mensajes en lugar de `alert()`). El teclado (Supr, Esc) se ignora en `INPUT` y `SELECT`; los botones del catálogo hacen `blur()` para que Supr no los dispare.
+- **Presupuesto:** cuenta módulos por tipo y usa los precios de `DEFINICIONES`; los precios actuales son **de ejemplo**.
 - **Cámara limitada** al área del piso: zoom mínimo/máximo, sin pasar bajo el piso, punto de mira restringido al piso.
 
 ## Convenciones
@@ -78,6 +91,7 @@ La imagen guarda una copia de los archivos: tras cambiar código hay que reconst
 - **Respetar mayúsculas y minúsculas en los nombres de archivo** de los GLB: Windows no distingue, nginx en Docker sí (da 404).
 - Los GLB van solo en `PaginaVisualizadorMAP/models/`; `@ Modelos/` guarda únicamente el `.blend`.
 - **Convención de exportación** (documentada en `docs/sprint-2/Sprint2.md`): frente en +Z (−Y en Blender); `Snap_L`/`Snap_R` simétricos en las caras laterales y a 30 cm de la espalda; `Snap_B` en la espalda, en el punto medio entre `Snap_L` y `Snap_R`. Las unidades son metros.
+- **Pruebas:** no hay pruebas en el repositorio. Los cambios de lógica se verifican con simulaciones en Node (three instalado en el scratchpad, canvas falso con cámara ortográfica cenital, módulos falsos con `Object.create(ModuloGabinete.prototype)`) y luego el usuario prueba en el navegador.
 - Avisos `X4122` de WebGL/ANGLE en la consola son ruido de precisión flotante, no errores. Si un modelo no aparece, primero revisar escala sin aplicar en Blender.
 
 ## Flujo de Git (exigido por el curso)
@@ -91,25 +105,27 @@ La imagen guarda una copia de los archivos: tras cambiar código hay que reconst
 
 ## Estado actual
 
-Sprint 1 y sprint 2 fusionados en `main`. Trazabilidad (issue → pull request): Docker #3 → #9, catálogo #2 → #11, eliminar #6 → #12, rotar #7 y snap con rotación #4 → #16, docs del sprint 2 → #17.
+Sprints 1, 2 y 3 fusionados en `main`. Trazabilidad (issue → pull request): Docker #3 → #9, catálogo #2 → #11, eliminar #6 → #12, rotar #7 y snap con rotación #4 → #16, docs del sprint 2 → #17, ancho total #5 → #21, presupuesto #13 → #22, interfaz #14 → #23, plantillas de piso #20 → #25, mejoras de arrastre #26 → #27.
 
-Funciona: catálogo de 9 módulos, arrastre, selección, rotación en pasos de 5°, snap con rotación (lado a lado, espalda con espalda, esquinero), eliminar, colocación en lugar libre, piso redimensionable, límites de cámara, Docker.
+Funciona: catálogo de 9 módulos con precios, arrastre sin salir del piso, selección, rotación en pasos de 5°, snap con rotación (lado a lado, espalda con espalda, esquinero) y a las paredes, silueta de snap, guías de alineación, encimados en rojo, eliminar, colocación en lugar libre, piso en rectángulo / L / U con paredes opcionales, cotas de ancho por pared, presupuesto, interfaz con Bootstrap, límites de cámara, Docker.
 
-En curso (rama `feature/ancho-total`): **cotas de ancho** probadas en el navegador (fila recta, filas giradas, selección). El **esquinero** se rehízo (2026-11-30): 95 × 95 cm, anchors en las caras del lado de la puerta (`Snap_LEsq` a la izquierda, `Snap_REsq` al frente; la fila de la salida va girada 270°); el snap ya funcionaba. Las cotas por pared con esquinero están implementadas y probadas con módulos simulados; falta que el usuario las pruebe en el navegador. Después: probar con Docker, pull request de la historia 4 del backlog y documentarlo (crear `docs/sprint-3/` si se abre un sprint nuevo).
+El **esquinero** mide 95 × 95 cm, con anchors en las caras del lado de la puerta (`Snap_LEsq` a la izquierda, `Snap_REsq` al frente; la fila de la salida va girada 270°).
+
+En curso (rama `docs/sprint3`): documentación del sprint 3 (`docs/sprint-3/Sprint3.md`, README, este archivo).
 
 ## Pendientes
 
 1. **Estado de carga del catálogo:** los docs prometen "Cargando..." y no existe; si un GLB falla, no aparecen botones ni mensaje.
-2. Alacena: sus `Snap_L`/`Snap_R` están a 29 cm de la espalda, no a 30 cm (se desfasa 1 cm junto a módulos de piso).
+2. **Precios reales:** los de `DEFINICIONES` son de ejemplo; reemplazarlos por los del negocio.
 3. Dejar de rastrear `@ Modelos/Gabinetes.blend1` y decidir si `.blend` y `@ Planos/` se quedan en GitHub (y alinear el `.gitignore`).
 4. Título de la página: sigue "Visor de cocina - punto de partida".
 5. Acceso desde la página web del negocio (WordPress, prioridad baja).
-6. Más adelante: Three.js sin CDN para funcionar sin internet; migrar a Vite y TypeScript.
+6. Más adelante: Three.js y Bootstrap sin CDN para funcionar sin internet; migrar a Vite y TypeScript.
 7. **Acabados** (texturas de piso y cubiertas): idea registrada, **no implementar hasta que el cliente la apruebe y la pague**. Requiere que la tapa tenga su propio material en Blender y nombres de material uniformes.
 8. **Mejora potencial: jalar las paredes del piso con el mouse** en lugar de escribir medidas (idea del usuario, 2026-12-03; aplazada). Plan acordado: agarraderas en el centro de cada pared (no en esquinas, al menos al inicio); cada plantilla declara qué medida mueve cada borde (ancho, fondo o brazo); el piso necesita un **centro** desplazable para que la pared opuesta no se mueva (hoy el contorno siempre está centrado en el origen); pasos de 5–10 cm, campos del panel sincronizados y medidas visibles al arrastrar; en un archivo aparte (`editorPiso.js`) con prioridad de clic antes que los módulos. Falta decidir si los módulos pegados a la pared se mueven con ella o se quedan (y se marcan en rojo).
 
 ## Decisiones abiertas
 
-- Qué hacer al soltar un módulo fuera del piso: hoy se queda en rojo donde se soltó; la alternativa es regresarlo a su última posición válida.
+- Al achicar el piso, los módulos que quedan fuera se marcan en rojo y se pueden arrastrar de vuelta; no se reacomodan solos.
 - La búsqueda de lugar libre usa cajas alineadas a los ejes: no aprovecha el hueco de la "L" del esquinero.
 - Cotas: las líneas de WebGL miden siempre 1 px; si se ven delgadas, cambiar a rectángulos planos.

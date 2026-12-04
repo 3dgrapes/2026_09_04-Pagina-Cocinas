@@ -13,7 +13,7 @@ docker run -d --name visualizador -p 8080:80 visualizador-cocina
 
 Después abre `http://localhost:8080` en el navegador.
 
- La aplicación carga Three.js desde un CDN, por lo que necesita conexión a internet.
+La aplicación carga Three.js y Bootstrap desde un CDN, por lo que necesita conexión a internet.
 
 ## Enlaces del proyecto
 
@@ -29,3 +29,9 @@ Después abre `http://localhost:8080` en el navegador.
 | Catálogo de módulos | #2 | #11 |
 | Eliminación de módulos | #6 | #12 |
 | Rotación de módulos | #7 | #16 |
+| Snap con rotación | #4 | #16 |
+| Ancho total de los módulos conectados | #5 | #21 |
+| Presupuesto | #13 | #22 |
+| Mejora de la interfaz | #14 | #23 |
+| Plantillas de piso y paredes | #20 | #25 |
+| Mejoras de arrastre y snapping | #26 | #27 |
