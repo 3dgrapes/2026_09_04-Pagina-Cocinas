@@ -66,6 +66,13 @@ export function crearSombras({ renderer, luz, piso }) {
     actualizar();
   }
 
+  // Para el modo de calidad baja. Se apaga la sombra de la luz (no renderer.shadowMap.enabled):
+  // así Three.js nota el cambio y reconstruye los materiales solo; con shadowMap.enabled no lo nota
+  function activar(encendidas) {
+    luz.castShadow = encendidas;
+    actualizar();
+  }
+
   ajustarAlPiso();
-  return { actualizar, ajustarAlPiso, agregarModulo };
+  return { actualizar, ajustarAlPiso, agregarModulo, activar };
 }

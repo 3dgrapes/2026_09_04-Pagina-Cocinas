@@ -36,6 +36,11 @@
           <input id="inputAltura" class="form-control" type="number" min="0.5" step="0.1" value="2.4" disabled>
           <span class="input-group-text">m</span>
         </div>
+        <!-- Calidad: apagarla ayuda en computadoras lentas (sin sombras y a menor resolución) -->
+        <div class="form-check form-switch mb-0 text-nowrap">
+          <input id="checkCalidad" class="form-check-input" type="checkbox" checked>
+          <label class="form-check-label" for="checkCalidad">Alta calidad</label>
+        </div>
       </div>
       <!-- Renglón 2: medidas -->
       <div class="d-flex gap-2">
@@ -331,6 +336,18 @@
     });
     inputAltura.addEventListener('change', () => {
       piso.cambiarAlturaParedes(parseFloat(inputAltura.value));
+    });
+
+    // Calidad -----------------------------------------------------------------------------
+    // Alta: sombras y resolución completa en pantallas de alta densidad (tope 2).
+    // Baja: sin sombras y un píxel de la pantalla por píxel dibujado (en una pantalla al 150 %,
+    // eso es dibujar menos de la mitad de píxeles). El antialiasing no se toca: solo se puede
+    // elegir al crear el renderer, y cambiarlo exigiría recargar la página.
+    const checkCalidad = document.getElementById('checkCalidad');
+    checkCalidad.addEventListener('change', () => {
+      const alta = checkCalidad.checked;
+      renderer.setPixelRatio(alta ? Math.min(window.devicePixelRatio, 2) : 1);
+      sombras.activar(alta);
     });
 
   </script>
