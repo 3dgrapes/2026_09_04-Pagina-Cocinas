@@ -45,7 +45,7 @@ export const PLANTILLAS = [
   }
 ];
 
-const COLOR_PISO = 0x888888;
+const COLOR_PISO = 0x6e6e6e; // gris medio: los gabinetes (claros) resaltan, sin perderse con el fondo (0x2b2b2b)
 const COLOR_PARED = 0xd8d8d8;
 
 // ¿El punto (x, z) está dentro del contorno? Método del rayo: se cuenta cuántos bordes

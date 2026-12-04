@@ -36,6 +36,11 @@
           <input id="inputAltura" class="form-control" type="number" min="0.5" step="0.1" value="2.4" disabled>
           <span class="input-group-text">m</span>
         </div>
+        <!-- Calidad: apagarla ayuda en computadoras lentas (sin sombras y a menor resolución) -->
+        <div class="form-check form-switch mb-0 text-nowrap">
+          <input id="checkCalidad" class="form-check-input" type="checkbox" checked>
+          <label class="form-check-label" for="checkCalidad">Alta calidad</label>
+        </div>
       </div>
       <!-- Renglón 2: medidas -->
       <div class="d-flex gap-2">
@@ -111,6 +116,7 @@
     import { crearSilueta } from './js/silueta.js';
     import { crearGuias } from './js/guias.js';
     import { crearPresupuesto } from './js/presupuesto.js';
+    import { crearSombras } from './js/sombras.js';
 
     // Setup ---------------------------------------------------------------------------------------------------------------
 
@@ -125,22 +131,31 @@
     // Renderer
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
-  
+    // Nitidez en pantallas de alta densidad, con tope de 2 para no cargar equipos débiles
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Tone mapping: comprime los tonos como una cámara de foto, para que las zonas muy iluminadas
+    // no se "quemen" en blanco. Neutral respeta los colores reales de los materiales (la madera).
+    // Costo cero: es una fórmula que se aplica al final de cada píxel.
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.2; // brillo general: subir o bajar si se ve oscuro o claro
+
     // Aplicamos la pantalla a la página
     document.body.appendChild(renderer.domElement);
     
-    // Ponemos luz ambiental
-    const luzAmbiente = new THREE.AmbientLight(0xffffff, 0.6);
+    // Luz ambiental baja: el RoomEnvironment (abajo) ya ilumina desde todas direcciones y con matices.
+    // Esta luz ilumina todo igual, y en exceso aplana las caras de los gabinetes (antes estaba en 0.6)
+    const luzAmbiente = new THREE.AmbientLight(0xffffff, 0.3);
     scene.add(luzAmbiente);
-    
-    // Luz direccional
+
+    // Luz direccional: da el contraste entre caras (arriba clara, costados más oscuros)
     const luzDireccional = new THREE.DirectionalLight(0xffffff, 1);
     luzDireccional.position.set(5, 10, 7);
     scene.add(luzDireccional);
 
-    // Ambiente
+    // Ambiente: un cuarto virtual que ilumina y se refleja en los materiales. Se calcula una sola vez
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmremGenerator.fromScene(new RoomEnvironment()).texture
+    scene.environment = pmremGenerator.fromScene(new RoomEnvironment()).texture;
+    pmremGenerator.dispose(); // ya generó la textura: se libera la memoria que usó para calcularla
 
     // Controles de órbita: te dejan girar/hacer zoom con el mouse para inspeccionar el modelo mientras desarrollas.
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -153,6 +168,9 @@
     // porque la cámara y el arrastre necesitan que ya tenga forma
     const piso = crearPiso(scene);
     piso.configurar({ plantilla: 'rectangulo', ancho: 10, fondo: 10, brazo: 3 });
+
+    // Sombras de los módulos sobre el piso; solo se recalculan cuando algo cambia
+    const sombras = crearSombras({ renderer, luz: luzDireccional, piso });
 
     const ModulosEnEscena = [];
     
@@ -185,6 +203,7 @@
       alCambiarEscena: () => {
         cotas.recalcular(arrastre.obtenerSeleccionado());
         presupuesto.actualizar(); // se agregó o borró un módulo (o solo se movió: no cambia nada)
+        sombras.actualizar();     // algo se movió, giró o borró: la sombra cambia
       }
     });
     const limites = limitarCamara({ controls, camera, piso });
@@ -211,6 +230,7 @@
       }
 
       modulo.mesh.position.copy(lugar);
+      sombras.agregarModulo(modulo.mesh);
       scene.add(modulo.mesh);
       ModulosEnEscena.push(modulo.mesh);
       arrastre.revisarTodos();
@@ -301,6 +321,7 @@
         return;
       }
       limites.actualizar();
+      sombras.ajustarAlPiso(); // la zona con sombra sigue al tamaño del piso
       arrastre.revisarTodos(); // algún módulo pudo quedar fuera
     }
     selectPlantilla.addEventListener('change', cambiarPiso);
@@ -315,6 +336,18 @@
     });
     inputAltura.addEventListener('change', () => {
       piso.cambiarAlturaParedes(parseFloat(inputAltura.value));
+    });
+
+    // Calidad -----------------------------------------------------------------------------
+    // Alta: sombras y resolución completa en pantallas de alta densidad (tope 2).
+    // Baja: sin sombras y un píxel de la pantalla por píxel dibujado (en una pantalla al 150 %,
+    // eso es dibujar menos de la mitad de píxeles). El antialiasing no se toca: solo se puede
+    // elegir al crear el renderer, y cambiarlo exigiría recargar la página.
+    const checkCalidad = document.getElementById('checkCalidad');
+    checkCalidad.addEventListener('change', () => {
+      const alta = checkCalidad.checked;
+      renderer.setPixelRatio(alta ? Math.min(window.devicePixelRatio, 2) : 1);
+      sombras.activar(alta);
     });
 
   </script>

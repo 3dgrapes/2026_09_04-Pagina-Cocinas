@@ -20,6 +20,24 @@ export const DEFINICIONES = [
 // poner comas, decimales y el signo según el país ('es-MX') y la moneda ('MXN').
 export const formatoPrecio = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
 
+// Ajustes a materiales que vienen de Blender, por nombre de material.
+// Wood: la textura de rugosidad (Poliigon) promedia 0.32, que es madera barnizada muy brillante:
+// refleja demasiado el ambiente. En glTF la rugosidad final es factor × textura y el factor no
+// pasa de 1, así que desde Blender no se puede subir. Se quita la textura y se pone un valor fijo
+// (más mate, como melamina). La textura de metal es la misma imagen, pero sigue como metalnessMap.
+const AJUSTES_MATERIAL = {
+    Wood: { roughnessMap: null, roughness: 0.65 }
+};
+
+function ajustarMateriales(modelo) {
+    modelo.traverse((hijo) => {
+        const ajuste = hijo.isMesh && AJUSTES_MATERIAL[hijo.material.name];
+        if (!ajuste) return;
+        Object.assign(hijo.material, ajuste); // copia cada propiedad del ajuste al material
+        hijo.material.needsUpdate = true;     // quitar una textura cambia el shader: hay que recompilarlo
+    });
+}
+
 const modelos = new Map(); // Para guardar relaciones entre tipos y los modelos en escena
 
 // Precarga todos los modelos para utilizarse
@@ -27,7 +45,8 @@ export async function precargarCatalogo() {                 // Es async porque c
     const loader = new GLTFLoader();                        // Loader para cargar los modelos
     await Promise.all(DEFINICIONES.map(async (def) =>{      // Await Promise hace que se carguen todos los modelos primero
         const gtlf = await loader.loadAsync(def.archivo);   // Se cargan todos los modelos usando el Loader. El await loader.LoaderAsync hace que la funcion en si sea async tambien.
-        modelos.set(def.tipo, gtlf.scene);                  // Se guarda el tipo del gabinete y el objeto relacionado en la escena en el Map de arriba.
+        ajustarMateriales(gtlf.scene);                      // Antes de guardarlo: así todas las copias heredan el ajuste
+        modelos.set(def.tipo, gtlf.scene);                // Se guarda el tipo del gabinete y el objeto relacionado en la escena en el Map de arriba.
     }));
 }
 
