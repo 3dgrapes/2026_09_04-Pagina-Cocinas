@@ -108,6 +108,8 @@
     import { buscarLugarLibre } from './js/colocacion.js';
     import { crearGizmoRotacion } from './js/gizmoRotacion.js';
     import { crearCotas } from './js/cotas.js';
+    import { crearSilueta } from './js/silueta.js';
+    import { crearGuias } from './js/guias.js';
     import { crearPresupuesto } from './js/presupuesto.js';
 
     // Setup ---------------------------------------------------------------------------------------------------------------
@@ -168,9 +170,15 @@
       orbit: controls,
       piso,
       gizmo,
-      alCambiarEstado: (n) => {
-        aviso.style.display = n > 0 ? 'block' : 'none';
-        aviso.textContent = n === 1 ? '1 módulo fuera del piso' : `${n} módulos fuera del piso`;
+      silueta: crearSilueta(scene), // caja verde: dónde quedará el módulo si se une a otro
+      guias: crearGuias(scene),     // líneas magenta: alineación con otros módulos
+      // Aviso rojo: módulos fuera del piso (tras achicarlo) y módulos encimados
+      alCambiarEstado: ({ fuera, traslapados }) => {
+        const partes = [];
+        if (fuera > 0) partes.push(fuera === 1 ? '1 módulo fuera del piso' : `${fuera} módulos fuera del piso`);
+        if (traslapados > 0) partes.push(traslapados === 1 ? '1 módulo encimado' : `${traslapados} módulos encimados`);
+        aviso.style.display = partes.length > 0 ? 'block' : 'none';
+        aviso.textContent = partes.join(' · ');
       },
       // Se usa "arrastre" dentro de la función aunque se esté creando en esta misma línea:
       // funciona porque la función no se ejecuta ahora, sino después, cuando algo cambie
