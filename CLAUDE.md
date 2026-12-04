@@ -37,6 +37,7 @@ PaginaVisualizadorMAP/      la aplicación (es lo único que copia el Dockerfile
     colocacion.js           buscarLugarLibre(): dónde aparece un módulo nuevo
     cotas.js                líneas de medida (ancho de filas unidas y del seleccionado)
     presupuesto.js          panel con cantidad, subtotal por tipo y total
+    sombras.js              sombras de la luz direccional, recalculadas solo al cambiar la escena
     piso.js                 PLANTILLAS (rectángulo, L, U), contorno, paredes, contieneHuella, obtenerBordes
     camara.js               límites de zoom y paneo según el piso
   models/                   GLB exportados
@@ -81,6 +82,11 @@ La imagen guarda una copia de los archivos: tras cambiar código hay que reconst
 - **El piso es un contorno** (`PLANTILLAS` en `piso.js`, mismo patrón que `DEFINICIONES`): cada plantilla devuelve sus esquinas en orden a partir de ancho, fondo y brazo; `valida()` rechaza medidas imposibles y `configurar()` devuelve false (index.html muestra un toast). Del contorno salen el `ShapeGeometry` (con `(x, -z)` porque se acuesta −90° en X), `contieneHuella` (4 esquinas dentro **y** ninguna esquina del piso dentro de la huella), los bordes con normal hacia dentro y las paredes. La caja `obtenerLimites()` la usan la cámara, la colocación y el tope de arrastre.
 - **Paredes visibles solo por dentro:** un `PlaneGeometry` por borde, material `FrontSide`, girado para mirar hacia dentro. Desde afuera no se dibuja, así que las paredes entre la cámara y la cocina desaparecen solas. Son opcionales y con altura configurable.
 - **Interfaz:** Bootstrap (tarjetas, list-group para el catálogo, toast para mensajes en lugar de `alert()`). El teclado (Supr, Esc) se ignora en `INPUT` y `SELECT`; los botones del catálogo hacen `blur()` para que Supr no los dispare.
+- **`index.html` tiene una marca "DE AQUI HACIA ARRIBA NO SE TOCA NADA"** (escena, cámara, renderer, luces, ambiente). Lo nuevo va abajo, en archivos de `js/` que reciben lo que necesiten (ej. `crearSombras({ renderer, luz: luzDireccional, piso })`). Los valores de luz (exposición, ambiente) los ajusta el usuario a ojo.
+- **Iluminación:** `RoomEnvironment` (calculado una vez) + direccional + ambiental baja, con `NeutralToneMapping`. Sin post-procesado (SSAO, etc.) ni luces extra: deben ir bien en computadoras modestas.
+- **Sombras congeladas:** `shadowMap.autoUpdate = false`; se pide `needsUpdate` en `alCambiarEscena`, al agregar un módulo y al cambiar el piso (que además reajusta la caja de la sombra a sus límites). Girar la cámara no recalcula. Las paredes no proyectan sombra (la luz viene de afuera).
+- **Interruptor "Alta calidad":** apagado = sin sombras y `pixelRatio` 1. Las sombras se apagan con `luz.castShadow`, no con `shadowMap.enabled` (ese cambio no recompila los materiales). El antialiasing no se cambia (exigiría recrear el renderer).
+- **Ajustes de material** (`AJUSTES_MATERIAL` en `catalogo.js`, por nombre de material, aplicados una vez al precargar): `Wood` sin `roughnessMap` y rugosidad 0.65, porque su textura de Poliigon promedia 0.32 (demasiado brillo) y en glTF el factor no puede subirla.
 - **Presupuesto:** cuenta módulos por tipo y usa los precios de `DEFINICIONES`; los precios actuales son **de ejemplo**.
 - **Cámara limitada** al área del piso: zoom mínimo/máximo, sin pasar bajo el piso, punto de mira restringido al piso.
 
@@ -111,7 +117,7 @@ Funciona: catálogo de 9 módulos con precios, arrastre sin salir del piso, sele
 
 El **esquinero** mide 95 × 95 cm, con anchors en las caras del lado de la puerta (`Snap_LEsq` a la izquierda, `Snap_REsq` al frente; la fila de la salida va girada 270°).
 
-En curso (rama `docs/sprint3`): documentación del sprint 3 (`docs/sprint-3/Sprint3.md`, README, este archivo).
+En curso (rama `feature/mejores-graficos`): iluminación (tone mapping, madera mate, piso `0x6e6e6e`), sombras congeladas e interruptor de calidad; probado en el navegador, falta el pull request. Documentarlo en `docs/sprint-3/Sprint3.md` o en el sprint que siga.
 
 ## Pendientes
 
