@@ -40,14 +40,37 @@ function ajustarMateriales(modelo) {
 
 const modelos = new Map(); // Para guardar relaciones entre tipos y los modelos en escena
 
-// Precarga todos los modelos para utilizarse
-export async function precargarCatalogo() {                 // Es async porque corre en el background
+// Precarga todos los modelos para utilizarse.
+// alProgresar({ terminados, total, fraccion }): se llama mientras se descargan (fraccion va de 0 a 1).
+// Devuelve las definiciones de los modelos que NO se pudieron cargar (arreglo vacío si todo salió bien).
+export async function precargarCatalogo(alProgresar) {      // Es async porque corre en el background
     const loader = new GLTFLoader();                        // Loader para cargar los modelos
-    await Promise.all(DEFINICIONES.map(async (def) =>{      // Await Promise hace que se carguen todos los modelos primero
-        const gtlf = await loader.loadAsync(def.archivo);   // Se cargan todos los modelos usando el Loader. El await loader.LoaderAsync hace que la funcion en si sea async tambien.
+    const avance = new Map();                               // archivo → fracción descargada (0 a 1)
+    let terminados = 0;
+
+    function avisar() {
+        // Promedio del avance de cada archivo (todos pesan parecido, ~1.8 MB)
+        let suma = 0;
+        for (const f of avance.values()) suma += f;
+        alProgresar?.({ terminados, total: DEFINICIONES.length, fraccion: suma / DEFINICIONES.length });
+    }
+
+    // allSettled (y no all): espera a TODOS aunque alguno falle. Con all, al primer error se
+    // dejaba de esperar a los demás y no se sabía cuáles sí cargaron.
+    const resultados = await Promise.allSettled(DEFINICIONES.map(async (def) => {
+        // El segundo parámetro de loadAsync se llama cada vez que llegan más bytes del archivo
+        const gtlf = await loader.loadAsync(def.archivo, (e) => {
+            if (e.lengthComputable) { avance.set(def.archivo, e.loaded / e.total); avisar(); }
+        });
         ajustarMateriales(gtlf.scene);                      // Antes de guardarlo: así todas las copias heredan el ajuste
-        modelos.set(def.tipo, gtlf.scene);                // Se guarda el tipo del gabinete y el objeto relacionado en la escena en el Map de arriba.
+        modelos.set(def.tipo, gtlf.scene);                  // Se guarda el tipo del gabinete y el objeto relacionado en la escena en el Map de arriba.
+        avance.set(def.archivo, 1);
+        terminados++;
+        avisar();
     }));
+
+    // resultados[i] corresponde a DEFINICIONES[i]: status 'fulfilled' (cargó) o 'rejected' (falló)
+    return DEFINICIONES.filter((def, i) => resultados[i].status === 'rejected');
 }
 
 export function obtenerModelo(tipo) {                       // Obtiene el modelo basado en un tipo entrada
