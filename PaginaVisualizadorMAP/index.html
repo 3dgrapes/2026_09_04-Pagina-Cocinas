@@ -125,22 +125,31 @@
     // Renderer
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
-  
+    // Nitidez en pantallas de alta densidad, con tope de 2 para no cargar equipos débiles
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Tone mapping: comprime los tonos como una cámara de foto, para que las zonas muy iluminadas
+    // no se "quemen" en blanco. Neutral respeta los colores reales de los materiales (la madera).
+    // Costo cero: es una fórmula que se aplica al final de cada píxel.
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.2; // brillo general: subir o bajar si se ve oscuro o claro
+
     // Aplicamos la pantalla a la página
     document.body.appendChild(renderer.domElement);
     
-    // Ponemos luz ambiental
-    const luzAmbiente = new THREE.AmbientLight(0xffffff, 0.6);
+    // Luz ambiental baja: el RoomEnvironment (abajo) ya ilumina desde todas direcciones y con matices.
+    // Esta luz ilumina todo igual, y en exceso aplana las caras de los gabinetes (antes estaba en 0.6)
+    const luzAmbiente = new THREE.AmbientLight(0xffffff, 0.3);
     scene.add(luzAmbiente);
-    
-    // Luz direccional
+
+    // Luz direccional: da el contraste entre caras (arriba clara, costados más oscuros)
     const luzDireccional = new THREE.DirectionalLight(0xffffff, 1);
     luzDireccional.position.set(5, 10, 7);
     scene.add(luzDireccional);
 
-    // Ambiente
+    // Ambiente: un cuarto virtual que ilumina y se refleja en los materiales. Se calcula una sola vez
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmremGenerator.fromScene(new RoomEnvironment()).texture
+    scene.environment = pmremGenerator.fromScene(new RoomEnvironment()).texture;
+    pmremGenerator.dispose(); // ya generó la textura: se libera la memoria que usó para calcularla
 
     // Controles de órbita: te dejan girar/hacer zoom con el mouse para inspeccionar el modelo mientras desarrollas.
     const controls = new OrbitControls(camera, renderer.domElement);
